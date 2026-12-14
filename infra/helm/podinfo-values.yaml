@@ -1,0 +1,12 @@
+replicaCount: 2
+logLevel: debug
+serviceMonitor:
+  enabled: true
+  interval: 15s
+resources:
+  requests:
+    cpu: 50m
+    memory: 32Mi
+  limits:
+    cpu: 200m
+    memory: 128Mi

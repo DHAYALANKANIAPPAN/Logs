@@ -1,0 +1,25 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: memleak-demo
+  namespace: demo
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: memleak-demo
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: memleak-demo
+    spec:
+      containers:
+        - name: stress
+          image: polinux/stress:1.0.4
+          command: ["stress"]
+          args: ["--vm", "1", "--vm-bytes", "256M", "--vm-hang", "1"]
+          resources:
+            requests:
+              memory: 64Mi
+            limits:
+              memory: 128Mi

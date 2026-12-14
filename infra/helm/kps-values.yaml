@@ -1,0 +1,30 @@
+fullnameOverride: autoheal-monitoring
+grafana:
+  fullnameOverride: autoheal-grafana
+  serviceMonitor:
+    scrapeTimeout: 10s
+  additionalDataSources:
+    - name: Loki
+      type: loki
+      url: http://loki.monitoring.svc.cluster.local:3100
+      access: proxy
+      isDefault: false
+prometheus:
+  prometheusSpec:
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    scrapeInterval: 15s
+    retention: 6h
+kubeEtcd:
+  enabled: false
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeProxy:
+  enabled: false
+kubelet:
+  serviceMonitor:
+    cAdvisor: true
+nodeExporter:
+  enabled: false
