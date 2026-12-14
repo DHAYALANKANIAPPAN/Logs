@@ -1,0 +1,1641 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Autoheal API",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/api/v1/health": {
+      "get": {
+        "summary": "Health",
+        "operationId": "health_api_v1_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/apps": {
+      "get": {
+        "summary": "Apps",
+        "operationId": "apps_api_v1_apps_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/App"
+                  },
+                  "type": "array",
+                  "title": "Response Apps Api V1 Apps Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/incidents": {
+      "get": {
+        "summary": "Incidents",
+        "operationId": "incidents_api_v1_incidents_get",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "detected",
+                    "diagnosing",
+                    "judging",
+                    "awaiting_approval",
+                    "healing",
+                    "verifying",
+                    "resolved",
+                    "escalated",
+                    "failed"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "app",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 190
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "App"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Incident"
+                  },
+                  "title": "Response Incidents Api V1 Incidents Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/incidents/{incident_id}": {
+      "get": {
+        "summary": "Incident",
+        "operationId": "incident_api_v1_incidents__incident_id__get",
+        "parameters": [
+          {
+            "name": "incident_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Incident Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Incident"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/incidents/{incident_id}/approve": {
+      "post": {
+        "summary": "Approve",
+        "operationId": "approve_api_v1_incidents__incident_id__approve_post",
+        "parameters": [
+          {
+            "name": "incident_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Incident Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Incident"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stats": {
+      "get": {
+        "summary": "Stats",
+        "operationId": "stats_api_v1_stats_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Stats"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/simulate/scenarios": {
+      "get": {
+        "summary": "Scenarios",
+        "operationId": "scenarios_api_v1_simulate_scenarios_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ScenarioView"
+                  },
+                  "type": "array",
+                  "title": "Response Scenarios Api V1 Simulate Scenarios Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/simulate": {
+      "post": {
+        "summary": "Simulate",
+        "operationId": "simulate_api_v1_simulate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Simulate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ack"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/simulate/reset": {
+      "post": {
+        "summary": "Reset",
+        "operationId": "reset_api_v1_simulate_reset_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ack"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/settings": {
+      "get": {
+        "summary": "Get Settings",
+        "operationId": "get_settings_api_v1_settings_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Settings"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Settings",
+        "operationId": "settings_api_v1_settings_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingsPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Settings"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/settings/autoheal": {
+      "post": {
+        "summary": "Enable Autoheal",
+        "operationId": "enable_autoheal_api_v1_settings_autoheal_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnableAutoheal"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Settings"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Ack": {
+        "properties": {
+          "accepted": {
+            "type": "boolean",
+            "title": "Accepted",
+            "default": true
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "title": "Ack"
+      },
+      "ActionParams": {
+        "properties": {
+          "replicas": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replicas"
+          },
+          "memory_limit": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Memory Limit"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ActionParams"
+      },
+      "App": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "namespace": {
+            "type": "string",
+            "title": "Namespace"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "Deployment",
+              "StatefulSet",
+              "DaemonSet",
+              "Unknown"
+            ],
+            "title": "Kind",
+            "default": "Deployment"
+          },
+          "platform": {
+            "type": "string",
+            "const": "k8s",
+            "title": "Platform",
+            "default": "k8s"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "healthy",
+              "degraded",
+              "critical",
+              "healing"
+            ],
+            "title": "Status",
+            "default": "healthy"
+          },
+          "read_only": {
+            "type": "boolean",
+            "title": "Read Only",
+            "default": false
+          },
+          "pods": {
+            "$ref": "#/components/schemas/Pods"
+          },
+          "metrics": {
+            "$ref": "#/components/schemas/Metrics"
+          },
+          "last_incident_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Incident Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "namespace",
+          "pods"
+        ],
+        "title": "App"
+      },
+      "Check": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "passed": {
+            "type": "boolean",
+            "title": "Passed"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "passed",
+          "detail"
+        ],
+        "title": "Check"
+      },
+      "Diagnosis": {
+        "properties": {
+          "severity": {
+            "type": "string",
+            "enum": [
+              "CRITICAL",
+              "HIGH",
+              "WARNING"
+            ],
+            "title": "Severity"
+          },
+          "root_cause": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Root Cause"
+          },
+          "recommended_action": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Recommended Action"
+          },
+          "action_type": {
+            "type": "string",
+            "enum": [
+              "restart_service",
+              "scale_up",
+              "rollback",
+              "increase_memory_limit",
+              "escalate_to_dev"
+            ],
+            "title": "Action Type"
+          },
+          "action_params": {
+            "$ref": "#/components/schemas/ActionParams"
+          },
+          "confidence_score": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Confidence Score"
+          },
+          "model_used": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Used"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "ai",
+              "rule_fallback"
+            ],
+            "title": "Source"
+          },
+          "attempts": {
+            "items": {
+              "$ref": "#/components/schemas/ModelAttempt"
+            },
+            "type": "array",
+            "title": "Attempts"
+          },
+          "latency_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latency Ms"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "severity",
+          "root_cause",
+          "recommended_action",
+          "action_type",
+          "confidence_score",
+          "source"
+        ],
+        "title": "Diagnosis"
+      },
+      "EnableAutoheal": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "title": "EnableAutoheal"
+      },
+      "Evidence": {
+        "properties": {
+          "logs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Logs"
+          },
+          "metrics": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Metrics"
+          },
+          "rollout": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Rollout"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "matched_pattern": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Matched Pattern"
+          }
+        },
+        "type": "object",
+        "title": "Evidence"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "Health": {
+        "properties": {
+          "backend": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "unreachable",
+              "disabled",
+              "unconfigured",
+              "checking"
+            ],
+            "title": "Backend",
+            "default": "ok"
+          },
+          "prometheus": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "unreachable",
+              "disabled",
+              "unconfigured",
+              "checking"
+            ],
+            "title": "Prometheus"
+          },
+          "loki": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "unreachable",
+              "disabled",
+              "unconfigured",
+              "checking"
+            ],
+            "title": "Loki"
+          },
+          "groq": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "unreachable",
+              "disabled",
+              "unconfigured",
+              "checking"
+            ],
+            "title": "Groq"
+          },
+          "cluster": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "unreachable",
+              "disabled",
+              "unconfigured",
+              "checking"
+            ],
+            "title": "Cluster"
+          }
+        },
+        "type": "object",
+        "required": [
+          "prometheus",
+          "loki",
+          "groq",
+          "cluster"
+        ],
+        "title": "Health"
+      },
+      "HookResult": {
+        "properties": {
+          "ts": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Ts"
+          },
+          "phase": {
+            "type": "string",
+            "enum": [
+              "pre_heal",
+              "post_heal"
+            ],
+            "title": "Phase"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "running",
+              "done",
+              "failed",
+              "skipped"
+            ],
+            "title": "Status"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "phase",
+          "name",
+          "status"
+        ],
+        "title": "HookResult"
+      },
+      "Incident": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "app": {
+            "type": "string",
+            "title": "App"
+          },
+          "namespace": {
+            "type": "string",
+            "title": "Namespace"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "Deployment",
+              "StatefulSet",
+              "DaemonSet",
+              "Unknown"
+            ],
+            "title": "Kind",
+            "default": "Deployment"
+          },
+          "workload_id": {
+            "type": "string",
+            "title": "Workload Id",
+            "default": ""
+          },
+          "pod": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pod"
+          },
+          "container": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Container"
+          },
+          "detected_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Detected At"
+          },
+          "healed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Healed At"
+          },
+          "resolved_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolved At"
+          },
+          "time_to_heal_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time To Heal Seconds"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "detected",
+              "diagnosing",
+              "judging",
+              "awaiting_approval",
+              "healing",
+              "verifying",
+              "resolved",
+              "escalated",
+              "failed"
+            ],
+            "title": "Status",
+            "default": "detected"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "CRITICAL",
+              "HIGH",
+              "WARNING"
+            ],
+            "title": "Severity"
+          },
+          "signal": {
+            "$ref": "#/components/schemas/Signal"
+          },
+          "evidence": {
+            "$ref": "#/components/schemas/Evidence"
+          },
+          "diagnosis": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Diagnosis"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "judge": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Judge"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hooks": {
+            "items": {
+              "$ref": "#/components/schemas/HookResult"
+            },
+            "type": "array",
+            "title": "Hooks"
+          },
+          "healing_steps": {
+            "items": {
+              "$ref": "#/components/schemas/Step"
+            },
+            "type": "array",
+            "title": "Healing Steps"
+          },
+          "verification": {
+            "$ref": "#/components/schemas/Verification"
+          },
+          "verified": {
+            "type": "boolean",
+            "title": "Verified",
+            "default": false
+          },
+          "resolution": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolution"
+          },
+          "outcome_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome Reason"
+          },
+          "approved": {
+            "type": "boolean",
+            "title": "Approved",
+            "default": false
+          },
+          "action_attempts": {
+            "type": "integer",
+            "title": "Action Attempts",
+            "default": 0
+          },
+          "executed_action": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "restart_service",
+                  "scale_up",
+                  "rollback",
+                  "increase_memory_limit",
+                  "escalate_to_dev"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Executed Action"
+          }
+        },
+        "type": "object",
+        "required": [
+          "app",
+          "namespace",
+          "severity",
+          "signal"
+        ],
+        "title": "Incident"
+      },
+      "Judge": {
+        "properties": {
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "APPROVE",
+              "REJECT",
+              "MODIFY"
+            ],
+            "title": "Verdict"
+          },
+          "score": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Score"
+          },
+          "blast_radius": {
+            "type": "string",
+            "enum": [
+              "LOW",
+              "MEDIUM",
+              "HIGH"
+            ],
+            "title": "Blast Radius"
+          },
+          "reasoning": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reasoning"
+          },
+          "modified_action_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "restart_service",
+                  "scale_up",
+                  "rollback",
+                  "increase_memory_limit",
+                  "escalate_to_dev"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modified Action Type"
+          },
+          "modified_params": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ActionParams"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "model_used": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Used"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "ai",
+              "policy_fallback"
+            ],
+            "title": "Source"
+          },
+          "policy_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Policy Note"
+          },
+          "attempts": {
+            "items": {
+              "$ref": "#/components/schemas/ModelAttempt"
+            },
+            "type": "array",
+            "title": "Attempts"
+          },
+          "latency_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latency Ms"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "verdict",
+          "score",
+          "blast_radius",
+          "reasoning",
+          "source"
+        ],
+        "title": "Judge"
+      },
+      "Metrics": {
+        "properties": {
+          "cpu_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpu Pct"
+          },
+          "mem_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mem Pct"
+          },
+          "restarts_1h": {
+            "type": "integer",
+            "title": "Restarts 1H",
+            "default": 0
+          },
+          "error_rate_per_min": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Rate Per Min"
+          }
+        },
+        "type": "object",
+        "title": "Metrics"
+      },
+      "ModelAttempt": {
+        "properties": {
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "model"
+        ],
+        "title": "ModelAttempt"
+      },
+      "Pods": {
+        "properties": {
+          "ready": {
+            "type": "integer",
+            "title": "Ready",
+            "default": 0
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "title": "Pods"
+      },
+      "Rollout": {
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "age_seconds": {
+            "type": "integer",
+            "title": "Age Seconds"
+          },
+          "previous_image": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Image"
+          },
+          "current_image": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Image"
+          }
+        },
+        "type": "object",
+        "required": [
+          "revision",
+          "age_seconds"
+        ],
+        "title": "Rollout"
+      },
+      "ScenarioView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "target": {
+            "type": "string",
+            "title": "Target"
+          },
+          "expected_detection": {
+            "type": "string",
+            "title": "Expected Detection"
+          },
+          "expected_action": {
+            "type": "string",
+            "enum": [
+              "restart_service",
+              "scale_up",
+              "rollback",
+              "increase_memory_limit",
+              "escalate_to_dev"
+            ],
+            "title": "Expected Action"
+          },
+          "active": {
+            "type": "boolean",
+            "title": "Active",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "description",
+          "target",
+          "expected_detection",
+          "expected_action"
+        ],
+        "title": "ScenarioView"
+      },
+      "Settings": {
+        "properties": {
+          "autoheal_enabled": {
+            "type": "boolean",
+            "title": "Autoheal Enabled",
+            "default": true
+          },
+          "dry_run": {
+            "type": "boolean",
+            "title": "Dry Run",
+            "default": false
+          },
+          "require_approval": {
+            "type": "boolean",
+            "title": "Require Approval",
+            "default": false
+          },
+          "llm_enabled": {
+            "type": "boolean",
+            "title": "Llm Enabled",
+            "default": true
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "Settings"
+      },
+      "SettingsPatch": {
+        "properties": {
+          "autoheal_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Autoheal Enabled"
+          },
+          "dry_run": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dry Run"
+          },
+          "require_approval": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Require Approval"
+          },
+          "llm_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Llm Enabled"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "SettingsPatch"
+      },
+      "Signal": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "metric_threshold",
+              "log_pattern"
+            ],
+            "title": "Type"
+          },
+          "rule_id": {
+            "type": "string",
+            "title": "Rule Id"
+          },
+          "matched": {
+            "type": "string",
+            "title": "Matched"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "rule_id",
+          "matched"
+        ],
+        "title": "Signal"
+      },
+      "Simulate": {
+        "properties": {
+          "scenario": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Scenario"
+          },
+          "target_app": {
+            "type": "string",
+            "maxLength": 190,
+            "minLength": 1,
+            "title": "Target App"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "scenario",
+          "target_app"
+        ],
+        "title": "Simulate"
+      },
+      "Stats": {
+        "properties": {
+          "apps_total": {
+            "type": "integer",
+            "title": "Apps Total"
+          },
+          "apps_healthy": {
+            "type": "integer",
+            "title": "Apps Healthy"
+          },
+          "open_incidents": {
+            "type": "integer",
+            "title": "Open Incidents"
+          },
+          "resolved_today": {
+            "type": "integer",
+            "title": "Resolved Today"
+          },
+          "avg_heal_seconds": {
+            "type": "number",
+            "title": "Avg Heal Seconds"
+          },
+          "autoheal_enabled": {
+            "type": "boolean",
+            "title": "Autoheal Enabled"
+          },
+          "ai_diagnosed_pct": {
+            "type": "number",
+            "title": "Ai Diagnosed Pct"
+          },
+          "escalated_today": {
+            "type": "integer",
+            "title": "Escalated Today"
+          }
+        },
+        "type": "object",
+        "required": [
+          "apps_total",
+          "apps_healthy",
+          "open_incidents",
+          "resolved_today",
+          "avg_heal_seconds",
+          "autoheal_enabled",
+          "ai_diagnosed_pct",
+          "escalated_today"
+        ],
+        "title": "Stats"
+      },
+      "Step": {
+        "properties": {
+          "ts": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Ts"
+          },
+          "step": {
+            "type": "string",
+            "title": "Step"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "running",
+              "done",
+              "failed",
+              "skipped"
+            ],
+            "title": "Status"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail",
+            "default": ""
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage"
+          }
+        },
+        "type": "object",
+        "required": [
+          "step",
+          "status"
+        ],
+        "title": "Step"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "Verification": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "passed",
+              "failed"
+            ],
+            "title": "Status",
+            "default": "pending"
+          },
+          "attempt": {
+            "type": "integer",
+            "title": "Attempt",
+            "default": 0
+          },
+          "checked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked At"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/Check"
+            },
+            "type": "array",
+            "title": "Checks"
+          }
+        },
+        "type": "object",
+        "title": "Verification"
+      }
+    }
+  }
+}

@@ -3,6 +3,10 @@ logLevel: debug
 serviceMonitor:
   enabled: true
   interval: 15s
+probes:
+  readiness:
+    periodSeconds: 2
+    failureThreshold: 2
 resources:
   requests:
     cpu: 50m

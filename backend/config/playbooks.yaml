@@ -1,0 +1,34 @@
+crash_loop:
+  action: rollback
+  alternate: restart_service
+  rollout_window_seconds: 900
+  root_cause: 'The container is repeatedly exiting. Evidence: {matched}.'
+  recommended_action: Restore the previous revision if the failure follows a rollout.
+image_pull_backoff:
+  action: rollback
+  root_cause: 'Kubernetes cannot pull the deployed image. Evidence: {matched}.'
+  recommended_action: Restore a previous revision with a known image.
+oom_killed:
+  action: increase_memory_limit
+  root_cause: 'Kubernetes terminated the container after it exceeded its memory limit. Evidence: {matched}.'
+  recommended_action: Raise the affected container limit within policy.
+not_ready:
+  action: restart_service
+  root_cause: 'Available replicas have stayed below the desired count. Evidence: {matched}.'
+  recommended_action: Restart the deployment and recheck readiness.
+high_cpu:
+  action: scale_up
+  root_cause: 'CPU usage has sustained the configured threshold. Evidence: {matched}.'
+  recommended_action: Add one replica within policy and recheck CPU.
+high_memory:
+  action: escalate_to_dev
+  root_cause: 'Memory usage has sustained the configured threshold. Evidence: {matched}.'
+  recommended_action: Ask the workload owner to review memory use.
+error_rate_high:
+  action: escalate_to_dev
+  root_cause: 'The HTTP 5xx share exceeds the configured threshold. Evidence: {matched}.'
+  recommended_action: Ask the workload owner to inspect the failing request paths.
+log_pattern:
+  action: escalate_to_dev
+  root_cause: 'Recent logs match an error pattern. Evidence: {matched}.'
+  recommended_action: Ask the workload owner to inspect the matching logs.

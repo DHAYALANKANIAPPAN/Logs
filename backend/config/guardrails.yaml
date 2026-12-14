@@ -1,0 +1,13 @@
+allowed_actions: [restart_service, scale_up, rollback, increase_memory_limit, escalate_to_dev]
+namespace_denylist: [kube-system, kube-public, kube-node-lease, monitoring, autoheal]
+max_replicas: 5
+max_memory: 1Gi
+cooldown_seconds: 90
+max_attempts_per_incident: 2
+max_heals_per_workload_per_hour: 4
+require_approval: false
+show_system_apps: false
+verify_delay_seconds: 20
+oom_minimum_limit: 512Mi
+pre_heal: [audit_log, snapshot_state, notify_webhook]
+post_heal: [audit_log, notify_webhook, escalation]

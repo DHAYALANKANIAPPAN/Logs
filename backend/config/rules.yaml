@@ -1,0 +1,68 @@
+measurements:
+  cpu_pct: &cpu >-
+    100 * max by (namespace,pod,container) (rate(container_cpu_usage_seconds_total{container!="",container!="POD"}[1m]))
+    / on(namespace,pod,container)
+    max by (namespace,pod,container) (kube_pod_container_resource_limits{resource="cpu"} > 0)
+  mem_pct: &memory >-
+    100 * max by (namespace,pod,container) (container_memory_working_set_bytes{container!="",container!="POD"})
+    / on(namespace,pod,container)
+    max by (namespace,pod,container) (kube_pod_container_resource_limits{resource="memory"} > 0)
+  restarts_1h: >-
+    sum by(namespace,pod) (increase(kube_pod_container_status_restarts_total[1h]))
+  error_rate_per_min: >-
+    60 * sum by(namespace,pod) ((rate(http_requests_total{status=~"5.."}[1m]) or rate(http_requests_total{code=~"5.."}[1m])))
+rules:
+  - id: crash_loop
+    severity: CRITICAL
+    matched: Container is in CrashLoopBackOff or has restarted three times in five minutes
+    query: >-
+      (kube_pod_container_status_waiting_reason{reason="CrashLoopBackOff"} == 1)
+      or on(namespace,pod,container)
+      (increase(kube_pod_container_status_restarts_total[5m]) >= 3)
+  - id: oom_killed
+    severity: CRITICAL
+    matched: Recent container termination reason is OOMKilled
+    query: >-
+      (kube_pod_container_status_last_terminated_reason{reason="OOMKilled"} == 1)
+      and on(namespace,pod,container)
+      (time() - kube_pod_container_status_last_terminated_timestamp < 300)
+      and on(namespace,pod,container)
+      (kube_pod_container_status_restarts_total > 0)
+  - id: image_pull_backoff
+    severity: HIGH
+    matched: Kubernetes reports an image pull failure
+    query: 'kube_pod_container_status_waiting_reason{reason=~"ImagePullBackOff|ErrImagePull"} == 1'
+  - id: not_ready
+    severity: HIGH
+    matched: Available replicas below desired for at least 30 seconds
+    query: >-
+      (max_over_time((kube_deployment_status_replicas_available >= bool on(namespace,deployment)
+      kube_deployment_spec_replicas)[30s:5s]) == 0
+      and on(namespace,deployment) (time() - kube_deployment_created > 30))
+      or (max_over_time((kube_statefulset_status_replicas_ready >= bool on(namespace,statefulset)
+      kube_statefulset_replicas)[30s:5s]) == 0
+      and on(namespace,statefulset) (time() - kube_statefulset_created > 30))
+      or (max_over_time((kube_daemonset_status_number_available >= bool on(namespace,daemonset)
+      kube_daemonset_status_desired_number_scheduled)[30s:5s]) == 0
+      and on(namespace,daemonset) (time() - kube_daemonset_created > 30))
+  - id: high_memory
+    severity: WARNING
+    matched: Memory usage exceeds 90% of the limit for one minute
+    query: *memory
+    for_seconds: 60
+  - id: high_cpu
+    severity: WARNING
+    matched: CPU usage exceeds 90% of the limit for two minutes
+    query: *cpu
+    for_seconds: 120
+  - id: error_rate_high
+    severity: HIGH
+    matched: HTTP 5xx share exceeds 5% over one minute
+    query: >-
+      sum by(namespace,pod) ((rate(http_requests_total{status=~"5.."}[1m]) or rate(http_requests_total{code=~"5.."}[1m])))
+      / sum by(namespace,pod) (rate(http_requests_total[1m])) > 0.05
+      and on(namespace,pod)
+      sum by(namespace,pod) (rate(http_requests_total{status=~"5.."}[1m]) or rate(http_requests_total{code=~"5.."}[1m])) > 1
+thresholds:
+  high_memory: 90
+  high_cpu: 90

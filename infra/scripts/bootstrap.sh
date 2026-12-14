@@ -23,10 +23,9 @@ kubectl --request-timeout=10s get --raw=/readyz
 export HELM_CONFIG_HOME="$ROOT/.local/helm/config"
 export HELM_CACHE_HOME="$ROOT/.local/helm/cache"
 export HELM_DATA_HOME="$ROOT/.local/helm/data"
-helm repo add grafana https://grafana.github.io/helm-charts --force-update
-helm repo add prometheus-community https://prometheus-community.github.io/helm-charts --force-update
-helm repo add podinfo https://stefanprodan.github.io/podinfo --force-update
-helm repo update
+helm repo add grafana https://grafana.github.io/helm-charts
+helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+helm repo add podinfo https://stefanprodan.github.io/podinfo
 helm upgrade --install loki grafana/loki-stack --version 2.10.2 -n monitoring --create-namespace \
   -f infra/helm/loki-stack-values.yaml --wait --timeout 5m
 helm upgrade --install kps prometheus-community/kube-prometheus-stack --version 75.15.1 -n monitoring \
@@ -35,6 +34,10 @@ helm upgrade --install podinfo podinfo/podinfo --version 6.9.2 -n demo --create-
   -f infra/helm/podinfo-values.yaml --wait --timeout 4m
 kubectl rollout status deployment/podinfo -n demo --timeout=180s
 if [[ $KUBECONFIG == "$ROOT/.local/kubeconfig" ]]; then
-  docker exec k3d-autoheal-demo-server-0 crictl pull docker.io/library/busybox:1.37.0
-  docker exec k3d-autoheal-demo-server-0 crictl pull docker.io/polinux/stress:1.0.4
+  for image in docker.io/library/busybox:1.37.0 docker.io/polinux/stress:1.0.4; do
+    if ! docker exec k3d-autoheal-demo-server-0 crictl inspecti "$image" >/dev/null 2>&1; then
+      docker exec k3d-autoheal-demo-server-0 crictl pull "$image" ||
+        printf 'WARN  Could not warm %s. Kubernetes will retry on demand.\n' "$image" >&2
+    fi
+  done
 fi

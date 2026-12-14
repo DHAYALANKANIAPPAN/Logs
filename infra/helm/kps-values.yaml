@@ -26,5 +26,9 @@ kubeProxy:
 kubelet:
   serviceMonitor:
     cAdvisor: true
+kube-state-metrics:
+  prometheus:
+    monitor:
+      interval: 5s
 nodeExporter:
   enabled: false

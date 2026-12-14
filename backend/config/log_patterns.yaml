@@ -1,0 +1,6 @@
+window_seconds: 60
+for_seconds: 20
+patterns:
+  - {regex: '(?i)\b(panic|fatal|outofmemory|oomkilled)\b', severity: CRITICAL}
+  - {regex: '(?i)\b(exception|connection refused)\b', severity: HIGH}
+  - {regex: '(?i)\btimeout\b', severity: WARNING}
