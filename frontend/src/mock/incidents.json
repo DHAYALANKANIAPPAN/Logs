@@ -1,0 +1,157 @@
+[
+  {
+    "id": "inc-preview",
+    "app": "podinfo",
+    "namespace": "demo",
+    "pod": "podinfo-7d9f-abc12",
+    "container": "podinfo",
+    "detected_at": "2026-12-14T10:10:05Z",
+    "healed_at": "2026-12-14T10:10:08Z",
+    "resolved_at": "2026-12-14T10:10:28Z",
+    "time_to_heal_seconds": 23,
+    "status": "resolved",
+    "severity": "CRITICAL",
+    "signal": {
+      "type": "metric_threshold",
+      "rule_id": "crash_loop",
+      "matched": "Container is in CrashLoopBackOff"
+    },
+    "evidence": {
+      "logs": [
+        "2026-12-14T10:10:05Z FATAL: invalid configuration",
+        "2026-12-14T10:10:06Z process exited with status 1"
+      ],
+      "matched_pattern": "FATAL",
+      "metrics": {
+        "restarts_1h": 4,
+        "mem_pct": 39
+      },
+      "rollout": {
+        "revision": 3,
+        "age_seconds": 43,
+        "previous_image": "ghcr.io/stefanprodan/podinfo:6.9.2",
+        "current_image": "busybox:1.37"
+      }
+    },
+    "diagnosis": {
+      "root_cause": "The current release exits during startup. The previous deployment revision was healthy.",
+      "recommended_action": "Restore the previous deployment revision.",
+      "action_type": "rollback",
+      "action_params": {},
+      "confidence_score": 0.91,
+      "model_used": "openai/gpt-oss-120b",
+      "source": "ai"
+    },
+    "judge": {
+      "verdict": "APPROVE",
+      "score": 0.88,
+      "blast_radius": "LOW",
+      "reasoning": "The previous revision is available and rollback affects only this deployment. The current revision began failing at rollout.",
+      "modified_action_type": null,
+      "model_used": "qwen/qwen3-32b",
+      "source": "ai"
+    },
+    "hooks": [
+      {
+        "ts": "2026-12-14T10:10:06Z",
+        "phase": "pre_heal",
+        "name": "audit_log",
+        "status": "done",
+        "detail": "Recorded requested rollback."
+      },
+      {
+        "ts": "2026-12-14T10:10:07Z",
+        "phase": "pre_heal",
+        "name": "snapshot_state",
+        "status": "done",
+        "detail": "Saved revision 3 and resources."
+      },
+      {
+        "ts": "2026-12-14T10:10:28Z",
+        "phase": "post_heal",
+        "name": "audit_log",
+        "status": "done",
+        "detail": "Recorded verification."
+      }
+    ],
+    "healing_steps": [
+      {
+        "ts": "2026-12-14T10:10:05Z",
+        "step": "Incident detected",
+        "stage": "detected",
+        "status": "done",
+        "detail": "Crash loop detected."
+      },
+      {
+        "ts": "2026-12-14T10:10:06Z",
+        "step": "Diagnosis recorded",
+        "stage": "diagnosed",
+        "status": "done",
+        "detail": ""
+      },
+      {
+        "ts": "2026-12-14T10:10:07Z",
+        "step": "Judge approved rollback",
+        "stage": "judged",
+        "status": "done",
+        "detail": ""
+      },
+      {
+        "ts": "2026-12-14T10:10:08Z",
+        "step": "Rolled back Deployment",
+        "stage": "healing",
+        "status": "done",
+        "detail": ""
+      },
+      {
+        "ts": "2026-12-14T10:10:08Z",
+        "step": "Waiting for telemetry",
+        "stage": "verifying",
+        "status": "done",
+        "detail": ""
+      },
+      {
+        "ts": "2026-12-14T10:10:28Z",
+        "step": "Incident resolved",
+        "stage": "resolved",
+        "status": "done",
+        "detail": ""
+      }
+    ],
+    "verification": {
+      "status": "passed",
+      "attempt": 1,
+      "checked_at": "2026-12-14T10:10:28Z",
+      "checks": [
+        {
+          "name": "replicas_available",
+          "passed": true,
+          "detail": "2/2"
+        },
+        {
+          "name": "new_restarts",
+          "passed": true,
+          "detail": "0 since execution"
+        },
+        {
+          "name": "original_rule",
+          "passed": true,
+          "detail": "Crash loop cleared"
+        },
+        {
+          "name": "error_logs",
+          "passed": true,
+          "detail": "No new matches"
+        }
+      ]
+    },
+    "verified": true,
+    "resolution": "healed",
+    "kind": "Deployment",
+    "workload_id": "demo/podinfo",
+    "approved": false,
+    "executed_action": "rollback",
+    "action_attempts": 1,
+    "outcome_reason": "All post-heal checks passed."
+  }
+]

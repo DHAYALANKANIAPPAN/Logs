@@ -1,0 +1,42 @@
+[
+  {
+    "id": "demo/podinfo",
+    "name": "podinfo",
+    "namespace": "demo",
+    "platform": "k8s",
+    "status": "healthy",
+    "pods": {
+      "ready": 2,
+      "total": 2
+    },
+    "metrics": {
+      "cpu_pct": 12.5,
+      "mem_pct": 41,
+      "restarts_1h": 0,
+      "error_rate_per_min": 0
+    },
+    "last_incident_id": "inc-preview",
+    "kind": "Deployment",
+    "read_only": false
+  },
+  {
+    "id": "demo/memleak-demo",
+    "name": "memleak-demo",
+    "namespace": "demo",
+    "platform": "k8s",
+    "status": "critical",
+    "pods": {
+      "ready": 0,
+      "total": 1
+    },
+    "metrics": {
+      "cpu_pct": null,
+      "mem_pct": 98,
+      "restarts_1h": 3,
+      "error_rate_per_min": null
+    },
+    "last_incident_id": null,
+    "kind": "Deployment",
+    "read_only": false
+  }
+]

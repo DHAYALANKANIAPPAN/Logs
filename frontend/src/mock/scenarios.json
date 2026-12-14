@@ -1,0 +1,50 @@
+[
+  {
+    "id": "bad_release_crash",
+    "label": "Bad release",
+    "description": "Deploy a revision that fails during startup.",
+    "target": "demo/podinfo",
+    "expected_detection": "crash_loop",
+    "expected_action": "rollback"
+  },
+  {
+    "id": "readiness_failure",
+    "label": "Readiness failure",
+    "description": "Disable readiness on the running pods.",
+    "target": "demo/podinfo",
+    "expected_detection": "not_ready",
+    "expected_action": "restart_service"
+  },
+  {
+    "id": "memory_leak",
+    "label": "Memory leak",
+    "description": "Start a new workload with a memory limit below its allocation.",
+    "target": "demo/memleak-demo",
+    "expected_detection": "oom_killed",
+    "expected_action": "increase_memory_limit"
+  },
+  {
+    "id": "error_spike",
+    "label": "Error spike",
+    "description": "Generate HTTP 500 responses and observe escalation.",
+    "target": "demo/podinfo",
+    "expected_detection": "error_rate_high",
+    "expected_action": "escalate_to_dev"
+  },
+  {
+    "id": "bad_image_tag",
+    "label": "Invalid image tag",
+    "description": "Deploy a revision with an unavailable image tag.",
+    "target": "demo/podinfo",
+    "expected_detection": "image_pull_backoff",
+    "expected_action": "rollback"
+  },
+  {
+    "id": "cpu_stress",
+    "label": "CPU saturation",
+    "description": "Start a CPU-bound workload and verify the scale-up.",
+    "target": "demo/cpu-stress-demo",
+    "expected_detection": "high_cpu",
+    "expected_action": "scale_up"
+  }
+]
