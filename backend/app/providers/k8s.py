@@ -94,6 +94,8 @@ class K8sProvider:
 
     async def logs(self, selector: dict[str, str], start: float, end: float | None = None,
                    limit: int = 100, pattern: str | None = None) -> list[LogLine]:
+        if self.labels and not {"namespace", "pod"}.issubset(self.labels):
+            raise ValueError("Loki needs namespace and pod labels for workload correlation")
         matchers = ",".join(f"{key}={json.dumps(value)}" for key, value in selector.items())
         query = "{" + matchers + "}"
         if pattern is not None:

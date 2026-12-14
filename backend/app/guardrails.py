@@ -41,7 +41,7 @@ class Gate:
 
 
 def validate(config: Config, item: Incident, snapshot: Snapshot | None, action: Action,
-             params: ActionParams, history: list[float], *, retry: bool = False) -> Gate:
+             params: ActionParams, history: list[float]) -> Gate:
     policy = config.policy
     if action not in policy.allowed_actions:
         return Gate(None, "Action is outside the allowlist.")
@@ -59,7 +59,7 @@ def validate(config: Config, item: Incident, snapshot: Snapshot | None, action: 
         return Gate(None, "Incident attempt limit reached.")
     if len(history) >= policy.max_heals_per_workload_per_hour:
         return Gate(None, "Workload hourly mutation limit reached.")
-    if history and not retry and now().timestamp() - history[0] < policy.cooldown_seconds:
+    if history and now().timestamp() - history[0] < policy.cooldown_seconds:
         return Gate(None, "Workload mutation cooldown is active.")
     if params.replicas is not None and action != "scale_up":
         return Gate(None, "The action does not accept a replica parameter.")

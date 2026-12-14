@@ -18,7 +18,7 @@ spec:
         - name: stress
           image: polinux/stress:1.0.4
           command: ["stress"]
-          args: ["--cpu", "1"]
+          args: ["--cpu", "2"]
           resources:
             requests: {cpu: 50m, memory: 16Mi}
             limits: {cpu: 100m, memory: 64Mi}

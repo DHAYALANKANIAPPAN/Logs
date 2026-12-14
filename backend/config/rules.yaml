@@ -1,6 +1,6 @@
 measurements:
   cpu_pct: &cpu >-
-    100 * max by (namespace,pod,container) (rate(container_cpu_usage_seconds_total{container!="",container!="POD"}[1m]))
+    100 * max by (namespace,pod,container) (rate(container_cpu_usage_seconds_total{container!="",container!="POD"}[2m]))
     / on(namespace,pod,container)
     max by (namespace,pod,container) (kube_pod_container_resource_limits{resource="cpu"} > 0)
   mem_pct: &memory >-
@@ -14,11 +14,16 @@ measurements:
 rules:
   - id: crash_loop
     severity: CRITICAL
-    matched: Container is in CrashLoopBackOff or has restarted three times in five minutes
+    matched: Container is crash-looping, repeatedly restarting, or unready after a recent failed restart
     query: >-
       (kube_pod_container_status_waiting_reason{reason="CrashLoopBackOff"} == 1)
       or on(namespace,pod,container)
       (increase(kube_pod_container_status_restarts_total[5m]) >= 3)
+      or on(namespace,pod,container)
+      ((kube_pod_container_status_last_terminated_reason{reason="Error"} == 1)
+       and on(namespace,pod,container) (time() - kube_pod_container_status_last_terminated_timestamp < 120)
+       and on(namespace,pod,container) (kube_pod_container_status_restarts_total > 0)
+       and on(namespace,pod,container) (kube_pod_container_status_ready == 0))
   - id: oom_killed
     severity: CRITICAL
     matched: Recent container termination reason is OOMKilled

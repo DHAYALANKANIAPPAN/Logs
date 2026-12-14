@@ -56,17 +56,22 @@ class Observer:
                 return match.group(0)[:100], severity
         return None
 
+    def rule_query(self, rule):
+        threshold = self.config.thresholds.get(rule.id)
+        if threshold is None:
+            return rule.query
+        window = rule.for_seconds
+        return (f"min_over_time(({rule.query})[{window}s:{self.detection_interval}s]) > {threshold} "
+                f"and on(namespace,pod) (time() - kube_pod_start_time >= {window})")
+
     def candidates(self, rule, result, inventory: Inventory) -> list[Detection]:
         if rule.query is None:
             return [Detection(app.id, Signal(type="metric_threshold", rule_id=rule.id,
                                              matched=f"{app.pods.ready}/{app.pods.total} available replicas"),
                               rule.severity)
                     for app in inventory.apps.values() if app.pods.ready < app.pods.total]
-        threshold = self.config.thresholds.get(rule.id)
         by_app = {}
         for sample in result:
-            if threshold is not None and sample.value <= threshold:
-                continue
             if rule.id == "not_ready":
                 namespace = sample.labels.get("namespace")
                 target = next((app.id for app in inventory.apps.values()
@@ -110,7 +115,7 @@ class Observer:
         rules = [rule for rule in self.config.rules if rule.query]
         names = [*self.config.measurements, *(rule.id for rule in rules), "logs"]
         calls = [*(self.provider.prom(query) for query in self.config.measurements.values()),
-                 *(self.provider.prom(rule.query) for rule in rules), self.fresh_logs(inventory)]
+                 *(self.provider.prom(self.rule_query(rule)) for rule in rules), self.fresh_logs(inventory)]
         results = dict(zip(names, await asyncio.gather(*calls, return_exceptions=True), strict=True))
         for name, result in results.items():
             if isinstance(result, Exception):
@@ -147,7 +152,7 @@ class Observer:
             for detection in self.candidates(rule, result, inventory):
                 active.add(detection.key)
                 first = self.first_seen.setdefault(detection.key, stamp)
-                if stamp - first >= rule.for_seconds:
+                if rule.id in self.config.thresholds or stamp - first >= rule.for_seconds:
                     ready.append(detection)
         logs = results["logs"]
         if not isinstance(logs, Exception):
@@ -183,7 +188,7 @@ class Observer:
         if rule is None:
             lines = await self.provider.logs({"namespace": incident.namespace}, now().timestamp() - self.config.log_window)
             return any(self.provider.match_log(inventory, line) == incident.target and self.matching_log(line.text) for line in lines)
-        result = await self.provider.prom(rule.query) if rule.query else []
+        result = await self.provider.prom(self.rule_query(rule)) if rule.query else []
         return any(item.target == incident.target for item in self.candidates(rule, result, inventory))
 
     async def evidence_for(self, incident: Incident):

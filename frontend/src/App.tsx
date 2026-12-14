@@ -50,12 +50,20 @@ function Overview({ apps, incidents, open, go }: { apps: Workload[]; incidents: 
 }
 
 function Incidents({ incidents, selected, open, go }: { incidents: Incident[]; selected: string | null; open: (id: string) => void; go: (page: Page) => void }) {
+  const detail = useRef<HTMLDivElement>(null)
   const [status, setStatus] = useState('')
   const [severity, setSeverity] = useState('')
   const [app, setApp] = useState('')
   const appId = (incident: Incident) => `${incident.namespace}/${incident.app}`
   const filtered = incidents.filter(incident => (!status || incident.status === status) && (!severity || incident.severity === severity) && (!app || appId(incident) === app))
   const current = incidents.find(incident => incident.id === selected)
+  const currentId = current?.id
+  useEffect(() => {
+    if (currentId && detail.current) {
+      detail.current.focus({ preventScroll: true })
+      detail.current.scrollIntoView({ block: 'start' })
+    }
+  }, [currentId])
   return <><header className="page-title"><h1>Incidents</h1><p>Inspect detection, safety decisions and healing outcomes.</p></header>
     <section className="panel table-panel">
       <div className="filters"><ListFilter size={18}/><label>Status<select value={status} onChange={event => setStatus(event.target.value)}><option value="">All statuses</option>{statuses.map(value => <option key={value} value={value}>{label(value)}</option>)}</select></label>
@@ -65,7 +73,7 @@ function Incidents({ incidents, selected, open, go }: { incidents: Incident[]; s
         {filtered.map(incident => <tr key={incident.id} className={incident.id === selected ? 'selected' : ''}><td><button className="link" onClick={() => open(incident.id)}>{label(incident.signal.rule_id)}</button></td><td>{appId(incident)}</td><td><Badge value={incident.severity}/></td><td><Badge value={incident.status}/></td><td>{clock(incident.detected_at)}</td></tr>)}
       </tbody></table></div> : <div className="empty"><p>{incidents.length ? 'No incidents match these filters.' : 'No incidents yet.'}</p>{!incidents.length && <button className="link" onClick={() => go('chaos')}>Open the chaos lab</button>}</div>}
     </section>
-    {current && <IncidentDetail key={current.id} incident={current}/>}
+    {current && <div ref={detail} tabIndex={-1} aria-label="Incident detail"><IncidentDetail key={current.id} incident={current}/></div>}
   </>
 }
 

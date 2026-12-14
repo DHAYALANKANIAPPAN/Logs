@@ -18,3 +18,5 @@ The API is available at `http://localhost:8000/api/v1`. The dashboard polls ever
 | POST | `/settings/autoheal` | Compatibility endpoint accepting `{"enabled":true}`. |
 
 Timestamps are UTC ISO 8601. A missing optional metric is JSON null. The API returns a human-readable `detail` for an invalid operator action. Schema validation errors use FastAPI's field-error list.
+
+After changing a schema, run `.venv/bin/python scripts/export_openapi.py` and `npm --prefix frontend run generate:types`.

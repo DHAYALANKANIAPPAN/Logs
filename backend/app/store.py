@@ -125,5 +125,7 @@ class Store:
             if item.target in targets and item.status not in TERMINAL:
                 self.finish(item, "resolved", "demo_reset", "Operator restored the demo baseline.")
         with self.db:
-            self.db.executemany("DELETE FROM observed_signals WHERE target=?", [(value,) for value in targets])
+            # A stopped HTTP spike remains in the Prometheus lookback until the rule clears.
+            self.db.executemany("DELETE FROM observed_signals WHERE target=? AND rule != 'error_rate_high'",
+                                [(value,) for value in targets])
             self.db.executemany("DELETE FROM heal_attempts WHERE target=?", [(value,) for value in targets])

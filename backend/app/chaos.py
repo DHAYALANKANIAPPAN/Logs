@@ -146,15 +146,12 @@ class Chaos:
             match step.operation:
                 case "bad_release" | "bad_image":
                     current = await self.deployment()
-                    container = current["spec"]["template"]["spec"]["containers"][0]
                     base = "/spec/template/spec/containers/0"
                     changes = [{"op": "add", "path": base + "/image", "value": step.image}]
                     if step.operation == "bad_release":
                         changes.extend([
                             {"op": "add", "path": base + "/command", "value": ["sh", "-c"]},
                             {"op": "add", "path": base + "/args", "value": ["echo 'FATAL: invalid configuration: missing DATABASE_URL' >&2; exit 1"]},
-                            *({"op": "remove", "path": base + "/" + key}
-                              for key in ("readinessProbe", "livenessProbe", "startupProbe") if key in container),
                         ])
                     changes.insert(0, {"op": "test", "path": "/metadata/resourceVersion",
                                        "value": current["metadata"]["resourceVersion"]})

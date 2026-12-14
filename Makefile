@@ -1,5 +1,7 @@
 SHELL := /bin/bash
-.PHONY: infra verify-infra forward backend frontend e2e smoke reset-demo
+.PHONY: setup infra verify-infra forward backend frontend e2e smoke reset-demo
+setup:
+	bash scripts/setup.sh
 infra:
 	bash infra/scripts/bootstrap.sh
 	@mkdir -p data
@@ -18,3 +20,4 @@ smoke:
 	bash scripts/smoke.sh
 reset-demo:
 	curl -fsS -X POST http://127.0.0.1:8000/api/v1/simulate/reset
+	@printf '\n'
