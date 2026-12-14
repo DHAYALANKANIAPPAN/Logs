@@ -1,13 +1,14 @@
 import asyncio
 import json
 import math
+import os
 import re
 import subprocess
 from datetime import datetime
 
 import httpx
 
-from ..config import Config
+from ..config import ROOT, Config
 from ..schemas import App, Incident, Kind, Pods, now
 from .base import Inventory, LogLine, Plan, Sample, Snapshot
 
@@ -36,13 +37,26 @@ class KubeError(RuntimeError):
     pass
 
 
+def _kubectl_env() -> dict[str, str]:
+    env = os.environ.copy()
+    local_bin = str(ROOT / ".local/bin")
+    path = env.get("PATH", "")
+    if local_bin not in path.split(os.pathsep):
+        env["PATH"] = f"{local_bin}{os.pathsep}{path}" if path else local_bin
+    local_kubeconfig = ROOT / ".local/kubeconfig"
+    if not env.get("KUBECONFIG") and local_kubeconfig.is_file():
+        env["KUBECONFIG"] = str(local_kubeconfig)
+    return env
+
+
 async def kubectl(*args: str, timeout: float = 12, stdin: str | None = None) -> str:
     argv = ["kubectl", "--request-timeout=10s", *args]
+    env = _kubectl_env()
 
     def run():
         try:
             result = subprocess.run(argv, input=stdin, text=True, capture_output=True, shell=False,
-                                    check=True, timeout=timeout)
+                                    check=True, timeout=timeout, env=env)
         except subprocess.CalledProcessError as exc:
             raise KubeError(exc.stderr.strip()[:500] or f"kubectl exited {exc.returncode}") from None
         except (OSError, subprocess.TimeoutExpired) as exc:
@@ -193,7 +207,11 @@ class K8sProvider:
         current = containers(deployment["spec"]["template"])
         previous = image(containers(revisions[previous_revision]["spec"]["template"]), preferred) if previous_revision else None
         active = revisions.get(current_revision, deployment)
-        age = max(0, int((now() - datetime.fromisoformat(active["metadata"]["creationTimestamp"])).total_seconds()))
+        timestamps = [datetime.fromisoformat(active["metadata"]["creationTimestamp"])]
+        for condition in deployment.get("status", {}).get("conditions", []):
+            if condition.get("type") == "Progressing" and condition.get("lastUpdateTime"):
+                timestamps.append(datetime.fromisoformat(condition["lastUpdateTime"]))
+        age = max(0, int((now() - max(timestamps)).total_seconds()))
         set_ids = {item["metadata"]["uid"] for item in replica_sets}
         pods: set[str] = set()
         restarts: dict[str, int] = {}

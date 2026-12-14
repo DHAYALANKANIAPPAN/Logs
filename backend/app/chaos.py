@@ -140,7 +140,12 @@ class Chaos:
     async def trigger(self, scenario: Scenario):
         if self.active:
             raise ValueError("Reset the demo before triggering another scenario.")
-        await self.save_baseline()
+        baseline = await self.save_baseline()
+        if scenario.target == self.baseline.target:
+            live = await self.deployment()
+            desired = live["spec"].get("replicas", 1)
+            if live["status"].get("availableReplicas", 0) < desired or live["spec"]["template"] != baseline["template"]:
+                raise ValueError("Reset the demo to restore Podinfo before triggering another scenario.")
         self.active.add(scenario.id)
         for step in scenario.inject:
             match step.operation:

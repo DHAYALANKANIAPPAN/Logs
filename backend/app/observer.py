@@ -158,6 +158,8 @@ class Observer:
         if not isinstance(logs, Exception):
             successful.add("log_pattern")
             for item in self.log_candidates(logs, inventory):
+                if any(target == item.target and rule != "log_pattern" for target, rule in active):
+                    continue
                 active.add(item.key)
                 first = self.first_seen.setdefault(item.key, stamp)
                 if stamp - first >= self.config.log_for:
