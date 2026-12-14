@@ -50,3 +50,12 @@ scenarios:
       - operation: http_spike
         rate: 20
         duration_seconds: 60
+  - id: cpu_stress
+    label: CPU saturation
+    description: Start a CPU-bound demo workload. If adding a replica leaves CPU saturated, verification escalates the incident.
+    target: demo/cpu-stress-demo
+    expected_detection: high_cpu
+    expected_action: scale_up
+    inject:
+      - operation: manifest
+        manifest: cpu-stress.yaml

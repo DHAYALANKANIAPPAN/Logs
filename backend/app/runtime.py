@@ -39,6 +39,8 @@ class Runtime:
         self.store.reconcile_startup()
         self.tasks = [asyncio.create_task(self.observe_loop()), *(asyncio.create_task(self.worker()) for _ in range(2))]
         self.tasks.append(asyncio.create_task(self.initialize_telemetry()))
+        if self.settings.llm_enabled:
+            self.tasks.append(asyncio.create_task(self.pipeline.initialize_groq()))
 
     async def initialize_telemetry(self):
         try:
@@ -208,5 +210,5 @@ class Runtime:
             kubectl("get", "--raw=/readyz", timeout=5), return_exceptions=True,
         )
         prom, loki, cluster = ("unreachable" if isinstance(item, BaseException) else "ok" for item in checks)
-        groq = "disabled" if not self.settings.llm_enabled else "unconfigured"
+        groq = "disabled" if not self.settings.llm_enabled else self.pipeline.groq.state
         return Health(prometheus=prom, loki=loki, cluster=cluster, groq=groq)

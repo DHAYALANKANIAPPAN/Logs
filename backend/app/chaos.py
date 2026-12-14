@@ -70,9 +70,13 @@ class Chaos:
         return json.loads(await kubectl("-n", self.baseline.namespace, "get", "deployment", self.baseline.deployment, "-o", "json"))
 
     async def save_baseline(self) -> dict:
-        if self.baseline_file.exists():
-            return json.loads(self.baseline_file.read_text(encoding="utf-8"))
         obj = await self.deployment()
+        if self.baseline_file.exists():
+            saved = json.loads(self.baseline_file.read_text(encoding="utf-8"))
+            if saved["uid"] == obj["metadata"]["uid"]:
+                return saved
+            if self.active:
+                raise ValueError("The demo deployment was replaced while a scenario was active.")
         replicas = obj["spec"].get("replicas", 1)
         if obj["status"].get("availableReplicas", 0) < replicas:
             raise ValueError("Wait for a healthy demo deployment before capturing its baseline.")
@@ -183,7 +187,8 @@ class Chaos:
             raise ValueError("The demo deployment was replaced. Bring up a clean demo before capturing its baseline.")
         for target, path in self.installed_manifests.items():
             if await self.ensure_managed(*target.split("/", 1)):
-                await kubectl("delete", "-f", str(path), "--ignore-not-found", "--wait=false")
+                await kubectl("delete", "-f", str(path), "--ignore-not-found", "--timeout=25s",
+                              "--request-timeout=30s", timeout=32)
         spec = live["spec"]
         if spec["template"] != baseline["template"] or spec.get("replicas", 1) != baseline["replicas"]:
             await self.patch([

@@ -4,6 +4,8 @@ from typing import Annotated
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from fastapi.responses import JSONResponse
 
 from .config import Config
 from .providers.k8s import KubeError
@@ -30,6 +32,14 @@ def create_app(config: Config | None = None) -> FastAPI:
     api = FastAPI(title="Autoheal API", version="0.1.0", lifespan=lifespan)
     api.add_middleware(CORSMiddleware, allow_origins=config.origins, allow_methods=["GET", "POST"],
                        allow_headers=["Content-Type"])
+    api.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
+
+    @api.middleware("http")
+    async def protect_local_mutations(request: Request, call_next):
+        origin = request.headers.get("origin")
+        if request.method == "POST" and origin is not None and origin not in config.origins:
+            return JSONResponse({"detail": "This browser origin cannot change the local demo."}, status_code=403)
+        return await call_next(request)
 
     def runtime(request: Request) -> Runtime:
         return request.app.state.runtime

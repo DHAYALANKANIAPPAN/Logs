@@ -2,19 +2,23 @@ import asyncio
 import logging
 
 import httpx
+from langgraph.graph import END, START, StateGraph
 
 from backend.app.config import Config
 from backend.app.guardrails import Gate, validate
 from backend.app.observer import Observer
 from backend.app.providers.base import Plan, Snapshot
-from backend.app.schemas import Incident, Settings, Step, now
+from backend.app.schemas import ActionParams, Diagnosis, Incident, Judge, ProposedVerdict, Settings, Step, now
 from backend.app.store import Store
 
 from .executor import execute
-from .fallback import rule_diagnosis
+from .fallback import playbook_action, rule_diagnosis
 from .hooks import run_hooks
-from .judge import policy_verdict
+from .judge import enforce_verdict, policy_verdict
+from .llm.groq_client import AllModelsFailed, GroqClient, diagnose
+from .llm.prompts import JUDGE, messages
 from .redact import redact
+from .state import HealingState
 from .verifier import verify
 
 logger = logging.getLogger(__name__)
@@ -24,6 +28,42 @@ class Pipeline:
     def __init__(self, config: Config, store: Store, observer: Observer, http: httpx.AsyncClient):
         self.config, self.store, self.observer, self.http = config, store, observer, http
         self.provider = observer.provider
+        self.groq = GroqClient(http, config.groq_key, config.groq_models)
+        self.model_lock = asyncio.Lock()
+        graph = StateGraph(HealingState)
+        graph.add_node("observe", self.observe)
+        graph.add_node("diagnose", self.diagnose)
+        graph.add_node("guardrail_check", self.guardrail_check)
+        graph.add_node("judge", self.judge)
+        graph.add_node("approval", self.approval)
+        graph.add_node("pre_hooks", self.pre_hooks)
+        graph.add_node("execute", self.execute)
+        graph.add_node("wait", self.wait)
+        graph.add_node("verify", self.verify)
+        graph.add_node("retry", self.retry)
+        graph.add_node("post_hooks", self.post_hooks)
+        graph.add_edge(START, "observe")
+        graph.add_edge("observe", "diagnose")
+        graph.add_edge("diagnose", "guardrail_check")
+        graph.add_edge("guardrail_check", "judge")
+        graph.add_conditional_edges("judge", self.after_judge, ["approval", "pre_hooks", "post_hooks"])
+        graph.add_edge("approval", END)
+        graph.add_conditional_edges("pre_hooks", lambda state: "post_hooks" if state.reason else "execute",
+                                    ["post_hooks", "execute"])
+        graph.add_conditional_edges("execute", lambda state: "post_hooks" if state.reason else "wait",
+                                    ["post_hooks", "wait"])
+        graph.add_edge("wait", "verify")
+        graph.add_conditional_edges("verify", self.after_verify, ["post_hooks", "retry"])
+        graph.add_conditional_edges("retry", lambda state: "post_hooks" if state.verified else "diagnose",
+                                    ["post_hooks", "diagnose"])
+        graph.add_edge("post_hooks", END)
+        self.graph = graph.compile()
+
+    async def initialize_groq(self):
+        async with self.model_lock:
+            if self.groq.state == "checking":
+                for model in await self.groq.initialize():
+                    logger.info("Configured Groq model unavailable: %s", model)
 
     def step(self, item: Incident, message: str, stage: str | None = None, detail: str = "", status="done"):
         self.store.advance(item, Step(step=message, stage=stage, status=status, detail=detail))
@@ -37,97 +77,193 @@ class Pipeline:
             logger.warning("Snapshot unavailable for %s (%s)", incident.id, type(exc).__name__)
             return None
 
-    def policy(self, incident: Incident, snapshot: Snapshot | None) -> Gate:
-        assert incident.diagnosis is not None
-        return validate(self.config, incident, snapshot, incident.diagnosis.action_type,
-                        incident.diagnosis.action_params, self.store.recent_attempts(incident.target))
+    async def observe(self, state: HealingState):
+        item = state.incident
+        await self.observer.evidence_for(item)
+        snapshot = await self.snapshot(item)
+        if snapshot and item.evidence.rollout is None:
+            item.evidence.rollout = snapshot.rollout()
+        self.step(item, "Correlated telemetry")
+        return {"incident": item, "snapshot": snapshot}
 
-    async def diagnose(self, item: Incident, settings: Settings):
-        item.diagnosis = rule_diagnosis(self.config, item)
+    async def diagnose(self, state: HealingState):
+        item = state.incident
+        item.status = "diagnosing"
+        self.step(item, "Diagnosing incident", status="running")
+        if item.diagnosis is None:
+            if state.settings.llm_enabled:
+                await self.initialize_groq()
+                evidence = item.evidence.model_dump(exclude={"metrics", "logs"})
+                evidence["rule"] = item.signal.model_dump()
+                evidence["trusted_playbook_action"] = playbook_action(self.config, item)
+                try:
+                    result = await diagnose(item.target, item.evidence.metrics, item.evidence.logs, evidence,
+                                            self.config.groq_key, client=self.groq)
+                except AllModelsFailed as exc:
+                    item.diagnosis = rule_diagnosis(self.config, item, exc.attempts)
+                else:
+                    output = result.value.model_dump()
+                    output["root_cause"] = redact(output["root_cause"])
+                    output["recommended_action"] = redact(output["recommended_action"])
+                    item.diagnosis = Diagnosis(**output, model_used=result.model_used, attempts=result.attempts,
+                                               latency_ms=result.latency_ms, source="ai")
+            else:
+                item.diagnosis = rule_diagnosis(self.config, item)
+        elif item.action_attempts:
+            original = item.diagnosis
+            item.diagnosis = rule_diagnosis(self.config, item, original.attempts)
+        self.step(item, "Diagnosis recorded", "diagnosed", item.diagnosis.root_cause)
+        return {"incident": item}
 
-    async def judge(self, item: Incident, settings: Settings, gate: Gate) -> Plan | None:
-        item.judge = policy_verdict(gate)
-        return gate.plan
+    async def guardrail_check(self, state: HealingState):
+        item = state.incident
+        assert item.diagnosis is not None
+        item.status = "judging"
+        gate = validate(self.config, item, state.snapshot, item.diagnosis.action_type, item.diagnosis.action_params,
+                        self.store.recent_attempts(item.target))
+        self.step(item, "Checked deterministic guardrails", detail=gate.reason)
+        return {"incident": item, "plan": gate.plan, "reason": gate.reason}
 
-    async def finish(self, item: Incident, plan: Plan | None, snapshot: Snapshot | None,
-                     resolution: str, reason: str, verified: bool = False):
-        item.verified = verified
-        await run_hooks(self.config, self.store, self.http, item, "post_heal", plan, snapshot,
-                        failure=None if verified else reason)
-        status = "resolved" if verified else "escalated"
-        self.store.finish(item, status, resolution, reason)
+    async def judge(self, state: HealingState):
+        item = state.incident
+        assert item.diagnosis is not None
+        gate = Gate(state.plan, state.reason)
+        history = self.store.recent_attempts(item.target)
+        if gate.plan is None:
+            item.judge = policy_verdict(gate)
+        elif item.judge is None and state.settings.llm_enabled and not item.action_attempts:
+            snapshot = state.snapshot
+            policy = self.config.policy.model_dump(mode="json")
+            policy["last_heal_at"] = history[0] if history else None
+            evidence = {
+                "signal": item.signal.model_dump(), "proposal": item.diagnosis.model_dump(),
+                "policy": policy, "workload": item.target,
+                "replicas": snapshot.desired if snapshot else None,
+                "memory_limits": {name: value.get("resources", {}).get("limits", {}).get("memory")
+                                  for name, value in snapshot.containers.items()} if snapshot else {},
+            }
+            try:
+                reply = await self.groq.complete(ProposedVerdict, messages(JUDGE, ProposedVerdict.model_json_schema(),
+                                                                         evidence, item.evidence.logs),
+                                                 avoid_first=item.diagnosis.model_used or next(iter(self.groq.models), None))
+            except AllModelsFailed as exc:
+                item.judge = policy_verdict(gate, str(exc))
+                item.judge.attempts = exc.attempts
+            else:
+                verdict = reply.value.model_dump()
+                verdict["reasoning"] = redact(verdict["reasoning"])
+                item.judge = Judge(**verdict, model_used=reply.model_used, source="ai", attempts=reply.attempts,
+                                   latency_ms=reply.latency_ms)
+        elif item.judge is None or item.action_attempts or item.judge.source == "policy_fallback":
+            note = item.judge.policy_note if item.judge else None
+            item.judge = policy_verdict(gate, note)
+        plan = enforce_verdict(self.config, item, state.snapshot, gate, item.judge, history)
+        self.step(item, f"Judge verdict: {item.judge.verdict.lower()}", "judged", item.judge.reasoning)
+        if plan is None:
+            return {"incident": item, "plan": None, "reason": item.judge.policy_note or item.judge.reasoning}
+        if plan.action == "escalate_to_dev":
+            return {"incident": item, "plan": plan, "reason": item.diagnosis.root_cause}
+        return {"incident": item, "plan": plan}
+
+    @staticmethod
+    def after_judge(state: HealingState):
+        if state.plan is None or state.reason:
+            return "post_hooks"
+        if state.settings.require_approval and not state.incident.approved:
+            return "approval"
+        return "pre_hooks"
+
+    async def approval(self, state: HealingState):
+        item = state.incident
+        item.status = "awaiting_approval"
+        self.step(item, "Waiting for operator approval", "judged", status="pending")
+        return {"incident": item}
+
+    async def pre_hooks(self, state: HealingState):
+        item = state.incident
+        item.status = "healing"
+        self.step(item, "Running pre-heal hooks", "healing", status="running")
+        audited = await run_hooks(self.config, self.store, self.http, item, "pre_heal", state.plan, state.snapshot)
+        if audited:
+            return {"incident": item}
+        return {"incident": item, "reason": "The pre-heal audit write failed.", "resolution": "audit_unavailable"}
+
+    async def execute(self, state: HealingState):
+        item, plan = state.incident, state.plan
+        assert plan is not None
+        fresh = await self.snapshot(item)
+        check = validate(self.config, item, fresh, plan.action,
+                         ActionParams(replicas=plan.replicas, memory_limit=plan.memory_limit),
+                         self.store.recent_attempts(item.target))
+        if not state.settings.autoheal_enabled or (state.settings.require_approval and not item.approved):
+            return {"reason": "Operator settings changed before execution.", "resolution": "settings_changed"}
+        if check.plan != plan:
+            return {"reason": check.reason or "The workload changed after review.", "resolution": "stale_plan"}
+        if state.settings.dry_run:
+            output = await execute(self.provider, item, plan, dry_run=True)
+            self.step(item, "Recorded dry run", detail=output)
+            return {"incident": item, "reason": "Dry run recorded without a workload change.", "resolution": "dry_run"}
+        self.store.reserve(item)
+        item.executed_action = plan.action
+        item.approved = False
+        self.store.save(item)
+        output = await execute(self.provider, item, plan, dry_run=False)
+        item.healed_at = now()
+        self.step(item, "Applied typed action", detail=redact(output))
+        return {"incident": item, "snapshot": fresh}
+
+    async def wait(self, state: HealingState):
+        item = state.incident
+        item.status = "verifying"
+        self.step(item, "Waiting for fresh telemetry", "verifying", status="running")
+        await asyncio.sleep(self.config.policy.verify_delay_seconds)
+        return {"incident": item}
+
+    async def verify(self, state: HealingState):
+        item = state.incident
+        assert state.snapshot is not None
+        item.verification = await verify(self.observer, item, state.snapshot)
+        failed = [check.name for check in item.verification.checks if not check.passed]
+        if not failed:
+            self.step(item, "Verification passed", "verifying", detail="All four checks passed.")
+            return {"incident": item, "verified": True, "reason": "All post-heal checks passed.", "resolution": "healed"}
+        reason = "Verification failed: " + ", ".join(failed)
+        self.step(item, "Verification failed", "verifying", reason, status="failed")
+        item.evidence.metrics["verification_failure"] = reason
+        return {"incident": item, "verified": False, "reason": reason, "resolution": "verification_failed"}
+
+    def after_verify(self, state: HealingState):
+        if state.verified or state.incident.action_attempts >= self.config.policy.max_attempts_per_incident:
+            return "post_hooks"
+        return "retry"
+
+    async def retry(self, state: HealingState):
+        item = state.incident
+        history = self.store.recent_attempts(item.target)
+        delay = self.config.policy.cooldown_seconds - (now().timestamp() - history[0]) if history else 0
+        if delay > 0:
+            self.step(item, "Waiting for workload cooldown", detail=f"{delay:.0f}s before retry.")
+            await asyncio.sleep(delay + 0.1)
+        assert state.snapshot is not None
+        item.verification = await verify(self.observer, item, state.snapshot)
+        if item.verification.status == "passed":
+            self.step(item, "Verification passed", "verifying", detail="Telemetry recovered during the cooldown.")
+            return {"incident": item, "verified": True, "reason": "All post-heal checks passed.", "resolution": "healed"}
+        item.judge = None
+        return {"incident": item, "snapshot": await self.snapshot(item), "reason": "", "resolution": "verification_failed"}
+
+    async def post_hooks(self, state: HealingState):
+        item = state.incident
+        item.verified = state.verified
+        await run_hooks(self.config, self.store, self.http, item, "post_heal", state.plan, state.snapshot,
+                        failure=None if state.verified else state.reason)
+        self.store.finish(item, "resolved" if state.verified else "escalated", state.resolution, state.reason)
+        return {"incident": item}
 
     async def run(self, item: Incident, settings: Settings):
-        plan = None
-        snapshot = None
         try:
-            await self.observer.evidence_for(item)
-            self.step(item, "Correlated telemetry")
-            while item.action_attempts < self.config.policy.max_attempts_per_incident:
-                if item.action_attempts:
-                    history = self.store.recent_attempts(item.target)
-                    if history:
-                        delay = self.config.policy.cooldown_seconds - (now().timestamp() - history[0])
-                        if delay > 0:
-                            self.step(item, "Waiting for workload cooldown", detail=f"{delay:.0f}s before retry.")
-                            await asyncio.sleep(delay + 0.1)
-                snapshot = await self.snapshot(item)
-                if snapshot and item.evidence.rollout is None:
-                    item.evidence.rollout = snapshot.rollout()
-                item.status = "diagnosing"
-                self.step(item, "Diagnosing incident", status="running")
-                if item.diagnosis is None or item.action_attempts:
-                    await self.diagnose(item, settings)
-                assert item.diagnosis is not None
-                self.step(item, "Diagnosis recorded", stage="diagnosed", detail=item.diagnosis.root_cause)
-                gate = self.policy(item, snapshot)
-                item.status = "judging"
-                self.step(item, "Checking action policy")
-                plan = await self.judge(item, settings, gate)
-                assert item.judge is not None
-                self.step(item, f"Judge verdict: {item.judge.verdict.lower()}", stage="judged", detail=item.judge.reasoning)
-                if plan is None or plan.action == "escalate_to_dev":
-                    await self.finish(item, plan, snapshot, "escalated",
-                                      item.judge.reasoning if plan is None else item.diagnosis.root_cause)
-                    return
-                if settings.require_approval and not item.approved:
-                    item.status = "awaiting_approval"
-                    self.step(item, "Waiting for operator approval", stage="judged", status="pending")
-                    return
-                if not settings.autoheal_enabled:
-                    await self.finish(item, plan, snapshot, "autoheal_disabled", "Auto-heal was switched off before execution.")
-                    return
-                item.status = "healing"
-                self.step(item, "Running pre-heal hooks", stage="healing", status="running")
-                audited = await run_hooks(self.config, self.store, self.http, item, "pre_heal", plan, snapshot)
-                if not audited:
-                    await self.finish(item, plan, snapshot, "audit_unavailable", "The pre-heal audit write failed.")
-                    return
-                if settings.dry_run:
-                    detail = await execute(self.provider, item, plan, dry_run=True)
-                    self.step(item, "Recorded dry run", detail=detail)
-                    await self.finish(item, plan, snapshot, "dry_run", "Dry run recorded without a workload change.")
-                    return
-                self.store.reserve(item)
-                item.executed_action = plan.action
-                self.store.save(item)
-                output = await execute(self.provider, item, plan, dry_run=False)
-                item.healed_at = now()
-                self.step(item, "Applied typed action", detail=redact(output))
-                item.status = "verifying"
-                self.step(item, "Waiting for fresh telemetry", stage="verifying", status="running")
-                await asyncio.sleep(self.config.policy.verify_delay_seconds)
-                assert snapshot is not None
-                item.verification = await verify(self.observer, item, snapshot)
-                failed = [check.name for check in item.verification.checks if not check.passed]
-                if not failed:
-                    await self.finish(item, plan, snapshot, "healed", "All post-heal checks passed.", verified=True)
-                    return
-                reason = "Verification failed: " + ", ".join(failed)
-                self.step(item, "Verification failed", detail=reason, status="failed")
-                item.evidence.metrics["verification_failure"] = reason
-            await self.finish(item, plan, snapshot, "verification_failed", reason)
+            await self.graph.ainvoke({"incident": item, "settings": settings}, config={"recursion_limit": 40})
         except Exception as exc:
             logger.exception("Incident processing failed for %s", item.id)
-            detail = redact(str(exc))[:350] or type(exc).__name__
-            await self.finish(item, plan, snapshot, "pipeline_failure", detail)
+            await self.post_hooks(HealingState(incident=item, settings=settings, resolution="pipeline_failure",
+                                               reason=redact(str(exc))[:350] or type(exc).__name__))

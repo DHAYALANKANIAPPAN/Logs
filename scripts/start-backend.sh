@@ -6,4 +6,4 @@ if [[ ! -x .venv/bin/python ]]; then
   exit 1
 fi
 export PYTHONPATH="$ROOT:$ROOT/agents${PYTHONPATH:+:$PYTHONPATH}"
-exec .venv/bin/python -m uvicorn backend.app.main:app --host 127.0.0.1 --port "${AUTOHEAL_PORT:-8000}" --workers 1
+exec .venv/bin/python -m uvicorn backend.app.main:app --host 127.0.0.1 --port "${AUTOHEAL_PORT:-8000}" --workers 1 --no-access-log
