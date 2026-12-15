@@ -12,6 +12,7 @@ export type EnvType = Schema['AppRegister']['env_type']
 export type AppRegister = Schema['AppRegister']
 export type AppRegistered = Schema['AppRegistered']
 export type OnboardingBundle = Schema['OnboardingBundle']
+export type LogEntry = Schema['LogEntry']
 export type Workload = Present<Schema['AppView'], 'metrics' | 'pods' | 'connector'>
 export type Incident = Omit<Present<Schema['Incident'], 'id' | 'detected_at'>, 'evidence' | 'hooks' | 'healing_steps' | 'verification'> & {
   evidence: Present<Schema['Evidence'], 'logs' | 'metrics'>

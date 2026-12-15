@@ -3,17 +3,46 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Pharma Catalog</title>
+  <title>Pharma Formulation Workbench</title>
   <link rel="stylesheet" href="/assets/catalog.css">
   <script type="module" src="/assets/catalog.js"></script>
 </head>
 <body>
-  <header><a href="/">Pharma Catalog</a><a id="source" href="https://www.kaggle.com/datasets/shudhanshusingh/az-medicine-dataset-of-india">Kaggle source ↗</a></header>
+  <header>
+    <div class="header-left">
+      <a href="/" class="brand-link">
+        <img src="/assets/chimera-logo.png" alt="Chimera — Built on Trust, Building Tech" class="chimera-logo-img">
+        <span class="workbench-title">Pharma Formulation Workbench</span>
+      </a>
+    </div>
+    <div class="header-right">
+      <a id="source" href="https://www.kaggle.com/datasets/shudhanshusingh/az-medicine-dataset-of-india">Kaggle dataset ↗</a>
+      <span class="client-pill">CLIENT PORTAL</span>
+    </div>
+  </header>
   <main>
     <h1>Formulation explorer</h1>
+    <section class="pod-bar" id="podBar" aria-label="Live pod and IBM MQ telemetry">
+      <div class="pod-status">
+        <span class="pod-pill pod-ok" id="podState">HEALTHY</span>
+        <span class="pod-meta" id="podName">Pod: connecting…</span>
+      </div>
+      <div class="pod-metrics">
+        <span>Memory: <strong id="podMem">—</strong></span>
+        <span>IBM MQ (<span id="mqName">QM1</span>): <strong id="mqState">—</strong></span>
+        <span>MQ Dispatched: <strong id="mqSent">0</strong></span>
+        <span>Requests: <strong id="podReqs">0</strong></span>
+      </div>
+    </section>
+
     <form id="search">
-      <label for="query">Brand, manufacturer or ingredient</label>
-      <div class="actions"><input id="query" name="q" maxlength="100" type="search"><button>Search catalog</button><a id="export" href="/api/export">Export JSON</a></div>
+      <label for="query">Brand, manufacturer or active ingredient</label>
+      <div class="actions">
+        <input id="query" name="q" maxlength="100" type="search" placeholder="Search 253,973 formulations (e.g. Paracetamol, Cipla)…">
+        <button type="submit">Search catalog</button>
+        <button type="button" id="dispatchAll" class="btn-batch">Dispatch page (MQ)</button>
+        <button type="button" id="export">Export JSON</button>
+      </div>
     </form>
     <p id="message" role="status" aria-live="polite"></p>
     <dl class="summary">
@@ -24,12 +53,12 @@
     <details><summary>Category breakdown</summary><ul id="categories"></ul></details>
     <div class="scroll" tabindex="0" role="region" aria-label="Catalog results">
       <table>
-        <thead><tr><th scope="col">Brand</th><th scope="col">Composition</th><th scope="col">Manufacturer</th><th scope="col">Pack</th><th scope="col">Listed INR</th><th scope="col">Catalog status</th></tr></thead>
+        <thead><tr><th scope="col">Brand</th><th scope="col">Composition</th><th scope="col">Manufacturer</th><th scope="col">Pack</th><th scope="col">Listed INR</th><th scope="col">Status</th><th scope="col">Supply Queue</th></tr></thead>
         <tbody id="results"></tbody>
       </table>
     </div>
     <nav aria-label="Results pages"><button id="prev" disabled>Previous</button><button id="next" disabled>Next</button></nav>
-    <p class="provenance">Catalog research data. Pricing and discontinuation reflect the source snapshot.</p>
+    <p class="provenance">Kaggle A–Z Medicine catalog · Dispatch actions publish real audit messages to IBM MQ (<code>QM1 / DEV.QUEUE.1</code>).</p>
   </main>
 </body>
 </html>

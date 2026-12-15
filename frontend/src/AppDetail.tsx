@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Clipboard, RefreshCw, Trash2 } from 'lucide-react'
+import { ArrowLeft, Clipboard, RefreshCw, RotateCcw, Trash2 } from 'lucide-react'
 import { api } from './api'
 import { Badge, Meter, Panel, clock, label } from './ui'
 import type { AppRegistered, Incident, OnboardingBundle, Workload } from './types'
@@ -19,6 +19,7 @@ export function AppDetail({
   const client = useQueryClient()
   const [confirmRemove, setConfirmRemove] = useState(false)
   const [rotatedBundle, setRotatedBundle] = useState<OnboardingBundle | null>(null)
+  const [budgetResetMsg, setBudgetResetMsg] = useState('')
   const [copied, setCopied] = useState(false)
 
   const rotate = useMutation({
@@ -26,6 +27,16 @@ export function AppDetail({
     onSuccess: data => {
       setRotatedBundle(data.onboarding)
       void client.invalidateQueries({ queryKey: ['/apps'] })
+    },
+  })
+
+  const resetBudget = useMutation({
+    mutationFn: () => api<{ detail: string }>(`/apps/${app.id}/reset-budget`, { method: 'POST', body: {} }),
+    onSuccess: data => {
+      setBudgetResetMsg(data.detail)
+      void client.invalidateQueries({ queryKey: ['/apps'] })
+      void client.invalidateQueries({ queryKey: ['/incidents'] })
+      void client.invalidateQueries({ queryKey: ['/stats'] })
     },
   })
 
@@ -55,6 +66,9 @@ export function AppDetail({
       <div className="with-action">
         <button type="button" className="button" onClick={onBack}><ArrowLeft size={15}/>Back to apps</button>
         <div className="badge-row">
+          <button type="button" className="button" onClick={() => { setBudgetResetMsg(''); resetBudget.mutate() }} disabled={resetBudget.isPending}>
+            <RotateCcw size={15}/>{resetBudget.isPending ? 'Resetting…' : 'Reset heal budget'}
+          </button>
           <button type="button" className="button" onClick={() => rotate.mutate()} disabled={rotate.isPending}>
             <RefreshCw size={15}/>{rotate.isPending ? 'Rotating…' : 'Rotate token'}
           </button>
@@ -63,6 +77,8 @@ export function AppDetail({
           </button>
         </div>
       </div>
+
+      {budgetResetMsg && <p className="notice" role="status">{budgetResetMsg}</p>}
 
       {confirmRemove && (
         <div className="confirmation panel" role="alert">
@@ -74,8 +90,8 @@ export function AppDetail({
         </div>
       )}
 
-      {(rotate.error || remove.error) && (
-        <p className="alert" role="alert">{(rotate.error ?? remove.error)?.message}</p>
+      {(rotate.error || resetBudget.error || remove.error) && (
+        <p className="alert" role="alert">{(rotate.error ?? resetBudget.error ?? remove.error)?.message}</p>
       )}
 
       {rotatedBundle && (

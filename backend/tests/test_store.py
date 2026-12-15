@@ -94,3 +94,46 @@ def test_store_release_cleared_scoped_to_single_app(tmp_path):
     assert store.seen(tenant.id) == {(app2.id, "connector_offline")}
     assert not store.create(inc2)
     store.close()
+
+
+def test_store_reset_app_budget_clears_recurrence_and_attempts(tmp_path):
+    store = Store(tmp_path / "incidents.db")
+    _, h1, p1 = generate_token()
+    _, h2, p2 = generate_token()
+    t1 = store.create_tenant("acme", h1, p1, Settings())
+    t2 = store.create_tenant("beta", h2, p2, Settings())
+    _, ah1, ap1 = generate_token()
+    app = store.create_app(
+        t1.id,
+        AppRegister(name="pharma-catalog", env_type="kubernetes", target={"namespace": "pharma-demo", "workload": "pharma-catalog"}),
+        ah1,
+        ap1,
+    )
+    inc = Incident(
+        tenant_id=t1.id,
+        app_id=app.id,
+        env_type="kubernetes",
+        target=app.target,
+        executor="k8s",
+        app=app.name,
+        namespace="pharma-demo",
+        kind="Deployment",
+        workload_id="pharma-demo/pharma-catalog",
+        severity="CRITICAL",
+        status="detected",
+        signal=Signal(type="metric_threshold", rule_id="oom_killed", matched="oom"),
+    )
+    assert store.create(inc)
+    store.reserve(inc)
+    store.finish(inc, "resolved", "healed", "ok")
+
+    assert store.recurrence_count(t1.id, app.id, "oom_killed") == 1
+    assert len(store.recent_attempts(t1.id, app.id)) == 1
+    assert not store.reset_app_budget(t2.id, app.id)
+
+    assert store.reset_app_budget(t1.id, app.id)
+    assert store.recurrence_count(t1.id, app.id, "oom_killed") == 0
+    assert store.recent_attempts(t1.id, app.id) == []
+    assert store.seen(t1.id) == set()
+    assert len(store.list(t1.id)) == 1
+    store.close()

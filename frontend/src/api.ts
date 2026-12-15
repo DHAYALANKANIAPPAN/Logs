@@ -7,6 +7,7 @@ import type {
   EnvType,
   Health,
   Incident,
+  LogEntry,
   OnboardingBundle,
   Settings,
   Stats,
@@ -192,6 +193,13 @@ export async function api<T>(
         escalated_today: 0,
       } as Stats as T
     }
+    if (path.startsWith('/logs')) {
+      const nowTs = Date.now() / 1000
+      return [
+        { ts: nowTs - 1, app_id: 'app-mq', app: 'ibm-mq', source: 'ibm-mq', line: 'AMQ5026I: Listener TCP listener QM1 started on port 1414.' },
+        { ts: nowTs - 4, app_id: 'app-pharma', app: 'pharma-catalog', source: 'catalog', line: '{"event":"http_request","route":"/api/catalog","status":200}' },
+      ] as T
+    }
     return { accepted: true } as T
   }
 
@@ -225,12 +233,12 @@ export async function api<T>(
   return (await response.json()) as T
 }
 
-function usePolling<T>(path: string, enabled = true) {
+function usePolling<T>(path: string, enabled = true, interval = 3000) {
   return useQuery({
     queryKey: [path],
     queryFn: () => api<T>(path),
     enabled,
-    refetchInterval: 3000,
+    refetchInterval: interval,
     retry: 1,
   })
 }
@@ -241,6 +249,10 @@ export const useSettings = (enabled: boolean) => usePolling<Settings>('/settings
 export const useApps = (enabled: boolean) => usePolling<Workload[]>('/apps', enabled)
 export const useStats = (enabled: boolean) => usePolling<Stats>('/stats', enabled)
 export const useIncidents = (enabled: boolean) => usePolling<Incident[]>('/incidents', enabled)
+export const useLogs = (enabled: boolean, appId = '') => {
+  const qs = appId ? `?app_id=${encodeURIComponent(appId)}&limit=80` : '?limit=80'
+  return usePolling<LogEntry[]>(`/logs${qs}`, enabled, 3500)
+}
 
 export function createWorkspace(name: string) {
   return api<TenantCreated>('/tenants', { method: 'POST', body: { name }, auth: false })

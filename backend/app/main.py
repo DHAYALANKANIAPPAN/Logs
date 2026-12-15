@@ -21,6 +21,7 @@ from .schemas import (
     EnableAutoheal,
     Health,
     Incident,
+    LogEntry,
     Settings,
     SettingsPatch,
     Stats,
@@ -149,6 +150,12 @@ def create_app(config: Config | None = None) -> FastAPI:
             raise HTTPException(404, "App not found.")
         return result
 
+    @api.post(PREFIX + "/apps/{app_id}/reset-budget", response_model=Ack)
+    async def reset_app_budget(service: Service, tenant: Tenant, app_id: str):
+        if not service.store.reset_app_budget(tenant.id, app_id):
+            raise HTTPException(404, "App not found.")
+        return Ack(detail="App cooldown and recurrence budget cleared.")
+
     # ---- Incidents & Stats ----
 
     @api.get(PREFIX + "/incidents", response_model=list[Incident])
@@ -175,6 +182,18 @@ def create_app(config: Config | None = None) -> FastAPI:
     @api.get(PREFIX + "/stats", response_model=Stats)
     async def stats(service: Service, tenant: Tenant):
         return service.stats(tenant)
+
+    @api.get(PREFIX + "/logs", response_model=list[LogEntry])
+    async def logs(
+        service: Service,
+        tenant: Tenant,
+        app_id: Annotated[str | None, Query(max_length=64)] = None,
+        limit: Annotated[int, Query(ge=1, le=200)] = 80,
+    ):
+        items = await service.tenant_logs(tenant.id, app_id=app_id, limit=limit)
+        if items is None:
+            raise HTTPException(404, "App not found.")
+        return items
 
     # ---- Agent Protocol ----
 

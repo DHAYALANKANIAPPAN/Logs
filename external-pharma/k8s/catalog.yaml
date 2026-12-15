@@ -36,12 +36,27 @@ spec:
           ports:
             - name: http
               containerPort: 8080
+          env:
+            - name: IBM_MQ_URL
+              value: https://ibm-mq:9443
+            - name: IBM_MQ_QMGR
+              value: QM1
+            - name: IBM_MQ_QUEUE
+              value: DEV.QUEUE.1
+            - name: IBM_MQ_USER
+              value: app
+            - name: IBM_MQ_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: ibm-mq-auth
+                  key: app-password
+                  optional: true
           resources:
             requests:
-              cpu: 100m
+              cpu: 50m
               memory: 48Mi
             limits:
-              cpu: 1000m
+              cpu: 200m
               memory: 96Mi
           readinessProbe:
             httpGet:

@@ -2,7 +2,7 @@ allowed_actions: [restart_service, scale_up, rollback, increase_memory_limit, es
 namespace_denylist: [kube-system, kube-public, kube-node-lease, monitoring, autoheal]
 max_replicas: 5
 max_memory: 1Gi
-cooldown_seconds: 90
+cooldown_seconds: 15
 max_attempts_per_incident: 2
 max_heals_per_workload_per_hour: 4
 require_approval: false

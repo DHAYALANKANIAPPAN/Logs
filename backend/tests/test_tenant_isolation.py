@@ -128,6 +128,25 @@ async def test_tenant_isolation_and_token_secrecy(tmp_path, monkeypatch):
             finally:
                 rt_mod.kubectl = old_kubectl
 
+            # Live /logs respects tenant boundary (404 cross-tenant) and redacts secrets
+            assert (await client.get(f"/api/v1/logs?app_id={app1_id}", headers=h2)).status_code == 404
+            from backend.app.providers.base import LogLine
+
+            async def fake_logs(_selector, _start, limit=80):
+                return [LogLine("demo", "podinfo-1", "app", 1000.0, "AMQ5000I message with token=secret123")]
+
+            old_logs = app.state.runtime.observer.provider.logs
+            app.state.runtime.observer.provider.logs = fake_logs
+            try:
+                logs_resp = await client.get(f"/api/v1/logs?app_id={app1_id}", headers=h1)
+                assert logs_resp.status_code == 200
+                entries = logs_resp.json()
+                assert len(entries) == 1
+                assert "secret123" not in entries[0]["line"]
+                assert "AMQ5000I" in entries[0]["line"]
+            finally:
+                app.state.runtime.observer.provider.logs = old_logs
+
             # Tenant A delete cascades
             assert (await client.delete("/api/v1/tenant", headers=h1)).status_code == 200
             assert (await client.get("/api/v1/apps", headers=h1)).status_code == 401

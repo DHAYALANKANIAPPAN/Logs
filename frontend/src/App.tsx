@@ -5,14 +5,16 @@ import {
   ArrowUpRight,
   Blocks,
   Box,
+  Building2,
   Clipboard,
   LayoutDashboard,
   ListFilter,
   LogOut,
+  Pause,
+  Play,
   Plus,
   Server,
   Settings as SettingsIcon,
-  ShieldCheck,
   Terminal,
   X,
 } from 'lucide-react'
@@ -25,6 +27,7 @@ import {
   useApps,
   useHealth,
   useIncidents,
+  useLogs,
   useSettings,
   useStats,
   useTenant,
@@ -32,8 +35,8 @@ import {
 import { AppDetail } from './AppDetail'
 import { ConnectAppModal } from './ConnectAppModal'
 import { IncidentDetail } from './IncidentDetail'
-import { Badge, Panel, clock, duration, label, percent } from './ui'
-import type { EnvType, Incident, Settings, Workload } from './types'
+import { Badge, clock, duration, label, percent } from './ui'
+import type { EnvType, Incident, LogEntry, Settings, Workload } from './types'
 
 const navigation = [
   { id: 'overview', name: 'Overview', icon: LayoutDashboard },
@@ -194,17 +197,13 @@ function InventoryRow({ app, openApp, openIncident }: { app: Workload; openApp: 
 
 function Overview({
   apps,
-  incidents,
   openIncident,
   openApp,
-  go,
   onConnect,
 }: {
   apps: Workload[]
-  incidents: Incident[]
   openIncident: (id: string) => void
   openApp: (id: string) => void
-  go: (page: Page) => void
   onConnect: () => void
 }) {
   const { data: stats } = useStats(true)
@@ -220,7 +219,7 @@ function Overview({
       <header className="page-title with-action">
         <div>
           <h1>Overview</h1>
-          <p>Workload health and incident activity across your workspace.</p>
+          <p>Workload health, Kubernetes queue telemetry, and incident automation across your workspace.</p>
         </div>
         <button type="button" className="button primary" onClick={onConnect}><Plus size={16}/>Connect app</button>
       </header>
@@ -229,48 +228,23 @@ function Overview({
           <article className="stat" key={name}><p>{name}</p><strong>{value}</strong><small>{note}</small></article>
         ))}
       </div>
-      <div className="overview-grid">
-        <section className="panel inventory">
-          <div className="section-line"><h2>Apps</h2><span className="muted">{apps.length} connected</span></div>
-          {apps.length ? (
-            <div className="table-scroll">
-              <table aria-label="Workload telemetry" className="inventory-telemetry">
-                <thead><tr>{['App', 'Target', 'Status', 'Ready', 'CPU', 'Memory', 'Incident'].map(column => <th key={column} scope="col">{column}</th>)}</tr></thead>
-                <tbody>{apps.map(app => <InventoryRow key={app.id} app={app} openApp={openApp} openIncident={openIncident}/>)}</tbody>
-              </table>
-            </div>
-          ) : (
-            <div className="empty">
-              <Blocks size={23}/>
-              <p>No apps connected yet. Connect your first app to start monitoring and self-healing.</p>
-              <button type="button" className="button primary" onClick={onConnect}><Plus size={15}/>Connect app</button>
-            </div>
-          )}
-        </section>
-        <Panel title="Live incidents" action={<button type="button" className="link" onClick={() => go('incidents')}>View all</button>}>
-          {incidents.length ? (
-            <ul className="feed">
-              {incidents.slice(0, 7).map(incident => (
-                <li key={incident.id}>
-                  <button type="button" onClick={() => openIncident(incident.id)}>
-                    <span className={`feed-dot tone-${incident.severity.toLowerCase()}`}/>
-                    <span>
-                      <strong>{label(incident.signal.rule_id)}</strong>
-                      <small>{incident.app} · {label(incident.env_type)} · {clock(incident.detected_at)}</small>
-                    </span>
-                    <Badge value={incident.status}/>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <div className="empty">
-              <ShieldCheck size={23}/>
-              <p>No incidents yet.</p>
-            </div>
-          )}
-        </Panel>
-      </div>
+      <section className="panel inventory">
+        <div className="section-line"><h2>Connected fleet</h2><span className="muted">{apps.length} connected</span></div>
+        {apps.length ? (
+          <div className="table-scroll">
+            <table aria-label="Workload telemetry" className="inventory-telemetry">
+              <thead><tr>{['App', 'Target', 'Status', 'Ready', 'CPU', 'Memory', 'Incident'].map(column => <th key={column} scope="col">{column}</th>)}</tr></thead>
+              <tbody>{apps.map(app => <InventoryRow key={app.id} app={app} openApp={openApp} openIncident={openIncident}/>)}</tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="empty">
+            <Blocks size={23}/>
+            <p>No apps connected yet. Connect your first app to start monitoring and self-healing.</p>
+            <button type="button" className="button primary" onClick={onConnect}><Plus size={15}/>Connect app</button>
+          </div>
+        )}
+      </section>
     </>
   )
 }
@@ -443,6 +417,75 @@ const preferences: { key: 'autoheal_enabled' | 'dry_run' | 'require_approval' | 
   { key: 'llm_enabled', name: 'LLM diagnosis', detail: 'Use Groq for diagnosis and safety review when available.' },
 ]
 
+function LiveLogDock({
+  apps,
+  logs,
+  selectedAppId,
+  onSelectApp,
+  paused,
+  onTogglePause,
+  isFetching,
+}: {
+  apps: Workload[]
+  logs: LogEntry[]
+  selectedAppId: string
+  onSelectApp: (id: string) => void
+  paused: boolean
+  onTogglePause: () => void
+  isFetching: boolean
+}) {
+  return (
+    <section className="panel live-logs-dock" aria-label="Live telemetry logs">
+      <div className="panel-heading">
+        <div className="live-logs-title">
+          <i className={`feed-dot ${paused ? 'feed-paused' : 'feed-live'}`}/>
+          <h3>Live telemetry logs</h3>
+        </div>
+        <div className="live-logs-controls">
+          <select
+            aria-label="Filter logs by app"
+            value={selectedAppId}
+            onChange={e => onSelectApp(e.target.value)}
+          >
+            <option value="">All apps</option>
+            {apps.map(app => (
+              <option key={app.id} value={app.id}>{app.name}</option>
+            ))}
+          </select>
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={paused ? 'Resume log stream' : 'Pause log stream'}
+            title={paused ? 'Resume stream' : 'Pause stream'}
+            onClick={onTogglePause}
+          >
+            {paused ? <Play size={14}/> : <Pause size={14}/>}
+          </button>
+        </div>
+      </div>
+
+      <div className="log-stream" role="log" aria-live="off">
+        {logs.length ? logs.map((entry, idx) => {
+          const isMq = entry.app.includes('mq') || /\bAMQ[0-9]{4}[IEWSC]\b/.test(entry.line)
+          const isErr = /\b(ERROR|CRIT|FATAL|OOMKilled|AMQ[0-9]{4}E)\b/i.test(entry.line)
+          const iso = new Date(entry.ts * 1000).toISOString()
+          return (
+            <div key={`${entry.ts}-${idx}`} className={`log-row ${isErr ? 'log-err' : isMq ? 'log-mq' : ''}`}>
+              <time dateTime={iso}>{clock(iso)}</time>
+              <span className="log-app">{entry.app}</span>
+              <span className="log-text">{entry.line}</span>
+            </div>
+          )
+        }) : (
+          <div className="log-empty">
+            {isFetching ? 'Polling Loki & IBM MQ streams…' : 'Waiting for cluster telemetry logs…'}
+          </div>
+        )}
+      </div>
+    </section>
+  )
+}
+
 export function App() {
   const [authed, setAuthed] = useState(() => Boolean(getStoredToken()))
   const [page, setPage] = useState<Page>(fromHash)
@@ -455,11 +498,15 @@ export function App() {
   const seen = useRef<Set<string> | null>(null)
   const dialog = useRef<HTMLDialogElement>(null)
 
+  const [logAppFilter, setLogAppFilter] = useState('')
+  const [logsPaused, setLogsPaused] = useState(false)
+
   const health = useHealth()
   const tenantQuery = useTenant(authed)
   const preferencesQuery = useSettings(authed)
   const apps = useApps(authed)
   const incidents = useIncidents(authed)
+  const logsQuery = useLogs(authed && !logsPaused, logAppFilter)
   const client = useQueryClient()
 
   useEffect(() => {
@@ -537,14 +584,20 @@ export function App() {
 
   const settings = preferencesQuery.data
   const error = health.error ?? (authed ? (apps.error ?? incidents.error ?? preferencesQuery.error ?? update.error) : null)
+  const recentIncidents = (incidents.data ?? []).slice(0, 6)
+  const fleetApps = apps.data ?? []
 
   return (
     <>
       <header className="topbar">
         <div className="top-inner">
-          <a className="wordmark" href="#overview" onClick={() => go('overview')}>
-            <span><Activity size={21}/></span>Autoheal
-          </a>
+          <div className="brand-left">
+            <a className="chimera-brand" href="#overview" onClick={() => go('overview')} title="Chimera Technologies · Autoheal Console">
+              <img src="/chimera-logo.png" alt="Chimera — Built on Trust, Building Tech" className="chimera-logo-img"/>
+              <span className="chimera-subtitle">Autoheal Console</span>
+            </a>
+          </div>
+
           <div className="connections" aria-label="Service connections">
             {(['backend', 'prometheus', 'loki', 'groq', 'cluster'] as const).map(service => {
               const state = health.data?.[service] ?? (health.isError ? 'unreachable' : 'checking')
@@ -555,10 +608,10 @@ export function App() {
               )
             })}
           </div>
+
           {authed && (
             <div className="top-controls">
               {mock && <Badge value="pending">Mock data</Badge>}
-              {tenantQuery.data && <span className="workspace-name" title={tenantQuery.data.name}>{tenantQuery.data.name}</span>}
               {settings?.dry_run && <Badge value="warning">Dry run</Badge>}
               <button
                 type="button"
@@ -572,54 +625,131 @@ export function App() {
                 <span>Auto-heal</span>
               </button>
               <button type="button" className="icon-button" aria-label="Settings" onClick={() => setDrawer(true)}>
-                <SettingsIcon size={19}/>
+                <SettingsIcon size={18}/>
               </button>
               <button type="button" className="icon-button" aria-label="Sign out" onClick={signOut}>
-                <LogOut size={18}/>
+                <LogOut size={17}/>
               </button>
+              {tenantQuery.data && (
+                <div className="client-brand" title={`Client Workspace: ${tenantQuery.data.name}`}>
+                  <span className="client-crest" aria-hidden="true"><Building2 size={15}/></span>
+                  <div>
+                    <small>CLIENT</small>
+                    <strong className="workspace-name">{tenantQuery.data.name}</strong>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>
-        {authed && (
-          <nav className="nav" aria-label="Main navigation">
-            {navigation.map(({ id, name, icon: Icon }) => (
-              <a key={id} href={`#${id}`} aria-current={page === id ? 'page' : undefined} onClick={() => { if (id === 'apps') selectApp(null); go(id) }}>
-                <Icon size={16}/>{name}
-              </a>
-            ))}
-          </nav>
-        )}
       </header>
 
       {!authed ? (
         <WorkspaceGate onAuthenticated={() => { setAuthed(true); void client.invalidateQueries() }}/>
       ) : (
-        <main>
-          {error && <p className="alert" role="alert">{error.message}</p>}
-          {page === 'overview' && (
-            <Overview
-              apps={apps.data ?? []}
-              incidents={incidents.data ?? []}
-              openIncident={openIncident}
-              openApp={openApp}
-              go={go}
-              onConnect={() => setConnectOpen(true)}
+        <div className="palantir-shell">
+          <aside className="left-rail">
+            <nav className="rail-nav" aria-label="Main navigation">
+              <div className="rail-label">Workspace</div>
+              {navigation.map(({ id, name, icon: Icon }) => (
+                <a
+                  key={id}
+                  href={`#${id}`}
+                  aria-current={page === id ? 'page' : undefined}
+                  onClick={() => { if (id === 'apps') selectApp(null); go(id) }}
+                >
+                  <Icon size={15}/>{name}
+                </a>
+              ))}
+            </nav>
+
+            <div className="rail-section">
+              <div className="rail-label">
+                <span>Monitored Fleet</span>
+                <span>{fleetApps.length}</span>
+              </div>
+              <ul className="rail-fleet">
+                {fleetApps.map(app => (
+                  <li key={app.id}>
+                    <button type="button" className="rail-app-btn" onClick={() => openApp(app.id)}>
+                      <i className={`feed-dot feed-${app.status}`}/>
+                      <span className="rail-app-name">{app.name}</span>
+                      <small>{app.env_type === 'kubernetes' ? 'k8s' : app.env_type}</small>
+                    </button>
+                  </li>
+                ))}
+                {!fleetApps.length && <li className="muted" style={{ fontSize: '.78rem' }}>No workloads yet</li>}
+              </ul>
+              <button type="button" className="button primary subtle" style={{ width: '100%', marginTop: 10 }} onClick={() => setConnectOpen(true)}>
+                <Plus size={14}/>Add workload
+              </button>
+            </div>
+          </aside>
+
+          <main className="center-pane">
+            {error && <p className="alert" role="alert">{error.message}</p>}
+            {page === 'overview' && (
+              <Overview
+                apps={fleetApps}
+                openIncident={openIncident}
+                openApp={openApp}
+                onConnect={() => setConnectOpen(true)}
+              />
+            )}
+            {page === 'apps' && (
+              <AppsPage
+                apps={fleetApps}
+                incidents={incidents.data ?? []}
+                selectedAppId={selectedApp}
+                selectApp={selectApp}
+                onConnect={() => setConnectOpen(true)}
+                onOpenIncident={openIncident}
+              />
+            )}
+            {page === 'incidents' && (
+              <Incidents incidents={incidents.data ?? []} selected={selectedIncident} open={openIncident} go={go}/>
+            )}
+          </main>
+
+          <aside className="right-pane" aria-label="Live operations stream">
+            <section className="panel right-incidents-pane">
+              <div className="panel-heading">
+                <h3>Live incidents</h3>
+                <button type="button" className="link" onClick={() => go('incidents')}>View all</button>
+              </div>
+              {recentIncidents.length ? (
+                <ul className="live-feed">
+                  {recentIncidents.map(incident => (
+                    <li key={incident.id}>
+                      <button type="button" className="live-feed-item" onClick={() => openIncident(incident.id)}>
+                        <div className="live-feed-top">
+                          <span className="live-feed-rule">{label(incident.signal.rule_id)}</span>
+                          <Badge value={incident.status}/>
+                        </div>
+                        <div className="live-feed-meta">
+                          <span>{incident.app}</span>
+                          <time dateTime={incident.detected_at}>{clock(incident.detected_at)}</time>
+                        </div>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="muted" style={{ fontSize: '.82rem' }}>All monitored workloads are nominal.</p>
+              )}
+            </section>
+
+            <LiveLogDock
+              apps={fleetApps}
+              logs={logsQuery.data ?? []}
+              selectedAppId={logAppFilter}
+              onSelectApp={setLogAppFilter}
+              paused={logsPaused}
+              onTogglePause={() => setLogsPaused(value => !value)}
+              isFetching={logsQuery.isFetching}
             />
-          )}
-          {page === 'apps' && (
-            <AppsPage
-              apps={apps.data ?? []}
-              incidents={incidents.data ?? []}
-              selectedAppId={selectedApp}
-              selectApp={selectApp}
-              onConnect={() => setConnectOpen(true)}
-              onOpenIncident={openIncident}
-            />
-          )}
-          {page === 'incidents' && (
-            <Incidents incidents={incidents.data ?? []} selected={selectedIncident} open={openIncident} go={go}/>
-          )}
-        </main>
+          </aside>
+        </div>
       )}
 
       {connectOpen && (

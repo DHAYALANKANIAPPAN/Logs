@@ -1,0 +1,121 @@
+apiVersion: v1
+kind: Secret
+metadata:
+  name: ibm-mq-auth
+  namespace: pharma-demo
+type: Opaque
+stringData:
+  admin-password: "passw0rd-dev-only"
+  app-password: "passw0rd-dev-only"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ibm-mq
+  namespace: pharma-demo
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ibm-mq
+  template:
+    metadata:
+      labels:
+        app: ibm-mq
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/path: /metrics
+        prometheus.io/port: "9157"
+    spec:
+      containers:
+        - name: ibm-mq
+          image: icr.io/ibm-messaging/mq:latest
+          imagePullPolicy: Never
+          env:
+            - name: LICENSE
+              value: accept
+            - name: MQ_QMGR_NAME
+              value: QM1
+            - name: MQ_DEV
+              value: "true"
+            - name: MQ_ENABLE_EMBEDDED_WEB_SERVER
+              value: "1"
+            - name: AMQ_ADDITIONAL_JSON_LOG
+              value: "1"
+            - name: MQ_LOGGING_CONSOLE_EXCLUDE_ID
+              value: "AMQ5041I,AMQ5052I,AMQ5051I,AMQ5037I,AMQ5975I"
+            - name: MQ_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: ibm-mq-auth
+                  key: admin-password
+            - name: MQ_APP_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: ibm-mq-auth
+                  key: app-password
+          ports:
+            - name: mq
+              containerPort: 1414
+            - name: metrics
+              containerPort: 9157
+            - name: rest
+              containerPort: 9443
+          resources:
+            requests:
+              cpu: 150m
+              memory: 512Mi
+            limits:
+              cpu: 1000m
+              memory: 1Gi
+          readinessProbe:
+            tcpSocket:
+              port: rest
+            initialDelaySeconds: 45
+            periodSeconds: 5
+            failureThreshold: 12
+          livenessProbe:
+            tcpSocket:
+              port: mq
+            initialDelaySeconds: 120
+            periodSeconds: 10
+            failureThreshold: 6
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ibm-mq
+  namespace: pharma-demo
+  labels:
+    app: ibm-mq
+  annotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/path: /metrics
+    prometheus.io/port: "9157"
+spec:
+  selector:
+    app: ibm-mq
+  ports:
+    - name: mq
+      port: 1414
+      targetPort: mq
+    - name: metrics
+      port: 9157
+      targetPort: metrics
+    - name: rest
+      port: 9443
+      targetPort: rest
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: ibm-mq
+  namespace: pharma-demo
+spec:
+  selector:
+    matchLabels:
+      app: ibm-mq
+  endpoints:
+    - port: metrics
+      path: /metrics
+      interval: 10s

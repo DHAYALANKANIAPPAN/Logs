@@ -81,6 +81,7 @@ class Store:
                     created_at TEXT NOT NULL,
                     last_telemetry_at TEXT,
                     connector_json TEXT NOT NULL,
+                    budget_reset_at TEXT,
                     UNIQUE(tenant_id, name)
                 );
                 CREATE UNIQUE INDEX idx_apps_k8s_unique ON apps(k8s_namespace, k8s_workload)
@@ -133,6 +134,10 @@ class Store:
             """)
             with self.db:
                 self.db.execute("INSERT INTO schema_version VALUES (?, ?)", (SCHEMA_VERSION, now().isoformat()))
+        cols = {row[1] for row in self.db.execute("PRAGMA table_info(apps)")}
+        if "budget_reset_at" not in cols:
+            with self.db:
+                self.db.execute("ALTER TABLE apps ADD COLUMN budget_reset_at TEXT")
 
     def close(self):
         self.db.close()
@@ -219,7 +224,11 @@ class Store:
         }
         with self.db:
             self.db.execute(
-                "INSERT INTO apps VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                """INSERT INTO apps (
+                    id, tenant_id, name, env_type, target_json, metrics_json,
+                    k8s_namespace, k8s_workload, ingest_token_hash, ingest_token_prefix,
+                    status, created_at, last_telemetry_at, connector_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     app_id,
                     tenant_id,
@@ -445,12 +454,30 @@ class Store:
 
     def recurrence_count(self, tenant_id: str, app_id: str, rule_id: str, within_seconds: int = 3600) -> int:
         since = (now() - timedelta(seconds=within_seconds)).isoformat()
+        app_row = self.db.execute(
+            "SELECT budget_reset_at FROM apps WHERE id=? AND tenant_id=?",
+            (app_id, tenant_id),
+        ).fetchone()
+        if app_row and app_row["budget_reset_at"]:
+            since = max(since, app_row["budget_reset_at"])
         row = self.db.execute(
             """SELECT COUNT(*) FROM incidents
             WHERE tenant_id=? AND app_id=? AND rule=? AND status='resolved' AND detected_at>=?""",
             (tenant_id, app_id, rule_id, since),
         ).fetchone()
         return int(row[0]) if row else 0
+
+    def reset_app_budget(self, tenant_id: str, app_id: str) -> bool:
+        with self.db:
+            cur = self.db.execute(
+                "UPDATE apps SET budget_reset_at=? WHERE id=? AND tenant_id=?",
+                (now().isoformat(), app_id, tenant_id),
+            )
+            if cur.rowcount == 0:
+                return False
+            self.db.execute("DELETE FROM heal_attempts WHERE tenant_id=? AND app_id=?", (tenant_id, app_id))
+            self.db.execute("DELETE FROM observed_signals WHERE tenant_id=? AND app_id=?", (tenant_id, app_id))
+            return True
 
     def reconcile_startup(self):
         for item in self.list():

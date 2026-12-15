@@ -8,6 +8,7 @@ from typing import Any
 import httpx
 
 from autoheal_agents.graph import Pipeline
+from autoheal_agents.redact import redact
 
 from .auth import RateLimiter, generate_token
 from .config import Config
@@ -27,6 +28,7 @@ from .schemas import (
     AppView,
     Health,
     Incident,
+    LogEntry,
     Settings,
     SettingsPatch,
     Stats,
@@ -424,3 +426,59 @@ class Runtime:
         prom, loki, cluster = ("unreachable" if isinstance(item, BaseException) else "ok" for item in checks)
         groq = "disabled" if not self.default_settings.llm_enabled else self.pipeline.groq.state
         return Health(prometheus=prom, loki=loki, cluster=cluster, groq=groq)
+
+    async def tenant_logs(
+        self,
+        tenant_id: str,
+        app_id: str | None = None,
+        limit: int = 80,
+    ) -> list[LogEntry] | None:
+        apps = self.store.list_apps(tenant_id)
+        if app_id:
+            target_app = self.store.get_app(tenant_id, app_id)
+            if target_app is None:
+                return None
+            apps = [target_app]
+        if not apps:
+            return []
+
+        start = now().timestamp() - 900
+        entries: list[LogEntry] = []
+
+        async def _fetch(app: AppView):
+            try:
+                if app.env_type == "kubernetes":
+                    ns = validate_safe_id(app.target["namespace"], "namespace")
+                    wl = validate_safe_id(app.target["workload"], "workload")
+                    lines = await self.observer.provider.logs({"namespace": ns}, start, limit=limit)
+                    matched = [
+                        line for line in lines
+                        if (
+                            self.observer.provider.match_log(self.observer.inventory, line) == f"{ns}/{wl}"
+                            or line.pod == wl
+                            or line.pod.startswith(f"{wl}-")
+                        )
+                    ]
+                    return app, matched
+                tid = validate_safe_id(app.tenant_id, "tenant_id")
+                aname = validate_safe_id(app.name, "app")
+                lines = await self.observer.provider.logs({"tenant_id": tid, "app": aname}, start, limit=limit)
+                return app, lines
+            except Exception as exc:
+                logger.warning("Live log fetch skipped for %s (%s)", app.name, type(exc).__name__)
+                return app, []
+
+        batches = await asyncio.gather(*(_fetch(item) for item in apps))
+        for app, lines in batches:
+            for line in lines:
+                entries.append(
+                    LogEntry(
+                        ts=line.ts,
+                        app_id=app.id,
+                        app=app.name,
+                        source=line.container or app.env_type,
+                        line=redact(line.text),
+                    )
+                )
+        entries.sort(key=lambda item: item.ts, reverse=True)
+        return entries[:limit]

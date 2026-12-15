@@ -257,6 +257,14 @@ class OnboardingBundle(BaseModel):
     notes: list[str] = Field(default_factory=list)
 
 
+class LogEntry(BaseModel):
+    ts: float
+    app_id: str
+    app: str
+    source: str
+    line: str
+
+
 class AppRegistered(BaseModel):
     app: AppView
     onboarding: OnboardingBundle
