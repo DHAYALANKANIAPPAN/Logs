@@ -1,0 +1,13 @@
+[Unit]
+Description=Payments & Inventory API (External Client Sample)
+After=network-online.target
+
+[Service]
+WorkingDirectory=/opt/payments-api
+ExecStart=/opt/payments-api/.venv/bin/uvicorn app:app --host 0.0.0.0 --port 8080 --no-access-log
+MemoryMax=256M
+MemorySwapMax=0
+Restart=no
+
+[Install]
+WantedBy=multi-user.target

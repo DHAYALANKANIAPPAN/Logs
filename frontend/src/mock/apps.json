@@ -1,10 +1,23 @@
 [
   {
-    "id": "demo/podinfo",
+    "id": "app-k8s-podinfo",
+    "tenant_id": "ten-mock",
     "name": "podinfo",
-    "namespace": "demo",
-    "platform": "k8s",
+    "env_type": "kubernetes",
+    "target": {
+      "namespace": "demo",
+      "workload": "podinfo",
+      "kind": "Deployment"
+    },
+    "metrics_config": null,
     "status": "healthy",
+    "connector": {
+      "last_seen": null,
+      "version": null,
+      "host": null,
+      "logs_flowing": true,
+      "metrics_flowing": true
+    },
     "pods": {
       "ready": 2,
       "total": 2
@@ -16,27 +29,41 @@
       "error_rate_per_min": 0
     },
     "last_incident_id": "inc-preview",
-    "kind": "Deployment",
-    "read_only": false
+    "created_at": "2026-12-14T10:00:00Z",
+    "last_telemetry_at": "2026-12-14T10:12:00Z"
   },
   {
-    "id": "demo/memleak-demo",
-    "name": "memleak-demo",
-    "namespace": "demo",
-    "platform": "k8s",
-    "status": "critical",
+    "id": "app-docker-payments",
+    "tenant_id": "ten-mock",
+    "name": "payments-api",
+    "env_type": "docker",
+    "target": {
+      "container_name": "payments-api"
+    },
+    "metrics_config": {
+      "scrape_target": "host.docker.internal:8080",
+      "path": "/metrics"
+    },
+    "status": "healthy",
+    "connector": {
+      "last_seen": "2026-12-14T10:12:00Z",
+      "version": "0.2.0",
+      "host": "docker-host-01",
+      "logs_flowing": true,
+      "metrics_flowing": true
+    },
     "pods": {
-      "ready": 0,
+      "ready": 1,
       "total": 1
     },
     "metrics": {
-      "cpu_pct": null,
-      "mem_pct": 98,
-      "restarts_1h": 3,
-      "error_rate_per_min": null
+      "cpu_pct": 8.4,
+      "mem_pct": 52,
+      "restarts_1h": 0,
+      "error_rate_per_min": 0
     },
-    "last_incident_id": null,
-    "kind": "Deployment",
-    "read_only": false
+    "last_incident_id": "inc-docker-oom",
+    "created_at": "2026-12-14T10:02:00Z",
+    "last_telemetry_at": "2026-12-14T10:12:00Z"
   }
 ]

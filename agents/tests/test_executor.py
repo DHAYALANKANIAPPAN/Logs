@@ -19,7 +19,7 @@ async def test_dry_run_never_invokes_subprocess(monkeypatch):
 
 async def test_invalid_name_never_reaches_subprocess(monkeypatch):
     monkeypatch.setattr(k8s.subprocess, "run", lambda *a, **kw: pytest.fail("Invalid name reached kubectl"))
-    with pytest.raises(ValueError, match="DNS"):
+    with pytest.raises(ValueError, match="Invalid workload"):
         await k8s.apply_plan(target("a; rm -rf /"), Plan("restart_service"))
 
 
@@ -35,7 +35,9 @@ async def test_uses_fixed_argv_and_shell_false(monkeypatch):
 
     monkeypatch.setattr(k8s.subprocess, "run", run)
     monkeypatch.setattr(k8s.asyncio, "to_thread", inline)
-    assert await k8s.apply_plan(target(), Plan("restart_service")) == "restart requested"
+    registered = target("operator-alias")
+    registered.target = {"namespace": "sandbox", "workload": "test-app", "kind": "Deployment"}
+    assert await k8s.apply_plan(registered, Plan("restart_service")) == "restart requested"
     argv, options = calls[0]
     assert argv == ["kubectl", "--request-timeout=10s", "-n", "sandbox", "rollout", "restart", "deployment/test-app"]
     assert all(isinstance(call, list) and opts["shell"] is False for call, opts in calls)

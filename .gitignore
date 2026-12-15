@@ -6,3 +6,7 @@ __pycache__/
 .pytest_cache/
 node_modules/
 dist/
+autoheal-connector.yml
+prometheus-agent.yml
+promtail-config.yml
+install-autoheal-connector.sh

@@ -1,33 +1,49 @@
-# Five-minute live demo
+# Five-Minute SaaS Demo Script
 
-## Before the demo
+## Before the Demo
 
-Run the infrastructure and backend gates, then start the dashboard. Confirm Podinfo shows two ready replicas. Keep the live incident view, a Grafana tab and a terminal available. A Groq key enables the AI segment when the credential and configured models are available.
+1. Ensure the cluster, telemetry port-forwards (`3000`, `3100`, `8001`, `9090`), and `autoheal/agent:dev` image are ready (`make infra`, `make forward`, `make backend`, `make frontend`).
+2. Start the external sample app (`docker compose -f external-client-sample/docker-compose.yml up -d --build`) and verify `http://127.0.0.1:8080/health` returns `{"status":"ok"}`.
+3. Open the console at `http://127.0.0.1:5173`.
 
-## 0:00–0:35 · Show the baseline
+## 0:00–0:45 · Create a Workspace & Connect an App
 
-Open **Overview**. Point to Podinfo, the connection indicators and zero current incidents. Explain that the platform discovers the workload and collects existing telemetry through Kubernetes, Prometheus and Loki.
+1. On the first-run screen, enter a workspace name (e.g. `acme-prod`) and click **Create workspace**.
+2. Copy the one-time admin token and click **Continue to dashboard**.
+3. Open **Apps** → **Connect app**:
+   - Name: `payments-api`
+   - Environment: **Docker container** (`container_name: payments-api`)
+   - Check **App exposes Prometheus metrics** (`host.docker.internal:8080`, `/metrics`)
+   - Click **Generate connector**, copy the generated Compose files (`autoheal-connector.yml`, `promtail-config.yml`, `prometheus-agent.yml`), and run `docker compose -f autoheal-connector.yml up -d`.
+4. Watch Step 3 (**Waiting for telemetry**) tick off connector heartbeat, logs arriving, and metrics arriving until `payments-api is connected`.
 
-## 0:35–2:00 · Recover a bad release
+## 0:45–2:15 · Crash Recovery (Docker)
 
-Open **Chaos lab** and trigger **Bad release**. Open the new **Crash loop** incident. Show the failing log excerpt and rollout revisions. Read the root cause and Judge verdict, then show the limits and timestamps through the audit and execution steps. When verification passes, point out the restored replicas, stable restarts, cleared rule and absence of fresh matching errors.
+1. Run baseline traffic (`python3 external-client-sample/loadgen.py --mode normal --duration 15`) and confirm `payments-api` is `healthy`.
+2. Kill the container externally:
+   ```sh
+   docker kill payments-api
+   ```
+3. Open **Incidents** and watch the `target_down` incident flow through `detected` → `diagnosing` (Groq AI) → `judging` → `healing` (`agent:docker` executes `restart_service`) → `verifying` → `resolved`.
+4. Verify `http://127.0.0.1:8080/health` returns HTTP 200.
 
-## 2:00–3:20 · Discover and heal another workload
+## 2:15–3:45 · Memory Leak OOM Heal & Recurrence Escalation
 
-Reset the demo and trigger **Memory leak**. Show **memleak-demo** appearing in the inventory. Open the OOM incident and show the memory increase from 128 MiB to 512 MiB. Explain the cap and show the verified result.
+1. Drive real report-export load until `payments-api` OOM-kills:
+   ```sh
+   python3 external-client-sample/loadgen.py --mode export-heavy --duration 120
+   ```
+2. Watch `oom_killed` resolve via `increase_memory_limit` (`256Mi` → `512Mi`) and confirm with `docker inspect payments-api`.
+3. Run `export-heavy` a second time. Show that Autoheal detects the repeat within 1 hour, marks `recurrence: 2`, skips raising memory blindly, and escalates (`escalate_to_dev`) with `"Recurring incident, likely a code defect."`
 
-## 3:20–4:30 · Demonstrate the fallback
+## 3:45–4:45 · Application Error Spike Escalation
 
-Enable the LLM in **Settings**. For a pre-rehearsed credential failure, open the saved bad-release incident with the **Rule fallback** badge and **Policy fallback** verdict. Show the recorded authentication error in the incident API if useful. To repeat it live, restart the backend with a deliberately invalid development credential, reset the demo and trigger **Bad release** again.
+1. Run invalid currency traffic (`python3 external-client-sample/loadgen.py --mode bad-currency --duration 30 --rps 15`).
+2. Open the `error_rate_high` incident, point out the captured Python `Traceback` in **Recent logs**, and show that Autoheal escalates without restarting the healthy process.
 
+## 4:45–5:00 · Automated Real-Client Suite
+
+For a single-command automated rehearsal of all scenarios (plus LLM-off and broken-key fallbacks), run:
 ```sh
-GROQ_API_KEY=deliberately-invalid-demo-key LLM_ENABLED=true make backend
+make real-test
 ```
-
-## 4:30–5:00 · Show escalation and reset
-
-Open the saved **Error rate high** incident. Read the operator reason and show that the pipeline escalated to the workload owner. Reset the demo and return to the healthy overview.
-
-## If a network dependency fails
-
-Keep the local dashboard, screenshots of a verified live incident and the E2E output from rehearsal available. Run the rule-only demo if Groq is unavailable. If the cluster is unavailable, use mock mode and identify the fixture data on screen. During rehearsal, record the overview, Judge decision, hook timeline and final verification banner for a short backup clip.

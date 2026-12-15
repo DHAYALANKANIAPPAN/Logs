@@ -6,7 +6,7 @@ import yaml
 from dotenv import load_dotenv
 from pydantic import Field
 
-from .schemas import Action, Settings, Severity, StrictModel
+from .schemas import Action, EnvType, Settings, Severity, StrictModel
 
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG = ROOT / "backend/config"
@@ -38,6 +38,7 @@ class Rule(StrictModel):
     id: str
     severity: Severity
     query: str | None = None
+    log_query: str | None = None
     matched: str
     for_seconds: int = Field(default=0, ge=0)
 
@@ -64,15 +65,26 @@ def env_flag(key: str, default: bool) -> bool:
     return value.lower() in {"true", "1", "yes", "on"}
 
 
+def _parse_rules(raw: dict) -> tuple[dict[EnvType, list[Rule]], dict, dict]:
+    if "environments" in raw:
+        env_rules = {
+            env: [Rule.model_validate(item) for item in items]
+            for env, items in raw["environments"].items()
+        }
+    else:
+        k8s_rules = [Rule.model_validate(value) for value in raw["rules"]]
+        env_rules = {"kubernetes": k8s_rules, "docker": [], "vm": []}
+    return env_rules, raw.get("measurements", {}), raw.get("thresholds", {})
+
+
 class Config:
     def __init__(self):
         load_dotenv(ROOT / ".env")
         self.policy = Policy.model_validate(read_yaml("guardrails.yaml"))
         platform_namespace = os.getenv("AUTOHEAL_NAMESPACE", "autoheal")
         self.policy.namespace_denylist.add(platform_namespace)
-        self.rules = [Rule.model_validate(value) for value in read_yaml("rules.yaml")["rules"]]
-        self.measurements = read_yaml("rules.yaml")["measurements"]
-        self.thresholds = read_yaml("rules.yaml")["thresholds"]
+        self.env_rules, self.measurements, self.thresholds = _parse_rules(read_yaml("rules.yaml"))
+        self.rules = self.env_rules.get("kubernetes", [])
         log_config = read_yaml("log_patterns.yaml")
         self.log_window = int(log_config["window_seconds"])
         self.log_for = int(log_config["for_seconds"])
@@ -80,13 +92,26 @@ class Config:
         self.playbooks = {key: Playbook.model_validate(value) for key, value in read_yaml("playbooks.yaml").items()}
         self.prometheus = os.getenv("PROMETHEUS_URL", "http://127.0.0.1:9090").rstrip("/")
         self.loki = os.getenv("LOKI_URL", "http://127.0.0.1:3100").rstrip("/")
+        self.public_url = os.getenv("AUTOHEAL_PUBLIC_URL", "http://host.docker.internal:8000").rstrip("/")
+        default_vm_url = self.public_url.replace("://host.docker.internal", "://127.0.0.1")
+        self.vm_public_url = os.getenv("AUTOHEAL_VM_URL", default_vm_url).rstrip("/")
+        self.docker_host_network = env_flag(
+            "AUTOHEAL_DOCKER_HOST_NETWORK",
+            os.uname().sysname == "Linux" and "microsoft" not in os.uname().release.lower(),
+        )
+        self.agent_action_timeout = int(os.getenv("AUTOHEAL_AGENT_TIMEOUT", "60"))
         self.data_dir = Path(os.getenv("AUTOHEAL_DATA_DIR", str(ROOT / "data")))
         self.alert_webhook = os.getenv("ALERT_WEBHOOK_URL", "").strip()
         self.groq_key = os.getenv("GROQ_API_KEY", "").strip()
         self.groq_models = [item.strip() for item in os.getenv("GROQ_MODELS", DEFAULT_MODELS).split(",") if item.strip()]
-        self.origins = ["http://localhost:5173", "http://127.0.0.1:5173"]
+        raw_origins = os.getenv("AUTOHEAL_CORS_ORIGINS", "")
+        self.origins = [o.strip() for o in raw_origins.split(",") if o.strip()] or [
+            "http://localhost:5173",
+            "http://127.0.0.1:5173",
+        ]
         if origin := os.getenv("FRONTEND_ORIGIN"):
-            self.origins.append(origin)
+            if origin not in self.origins:
+                self.origins.append(origin)
         self.settings = Settings(
             dry_run=env_flag("AUTOHEAL_DRY_RUN", False),
             llm_enabled=env_flag("LLM_ENABLED", True),

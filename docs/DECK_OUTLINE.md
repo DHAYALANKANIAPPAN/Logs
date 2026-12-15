@@ -73,18 +73,37 @@ Visual — Chaos lab and live incident feed.
 
 Visual — E2E results table. Use measured output from the verification run.
 
-## 10. Roadmap
+## 10. Multi-tenant SaaS onboarding
 
-- Add Docker discovery and remediation, then define a VM provider.
-- Migrate demo log collection from Promtail to Grafana Alloy.
-- Validate broader remediation and multi-cluster policy independently.
+- Workspaces isolate apps, tokens, settings, and incidents (`404` across tenant boundaries; SHA-256 hashed `ah_<id>_<secret>` tokens shown once).
+- Three-step **Connect app** flow generates copy-paste outbound connectors for Kubernetes (managed-cluster), standalone Docker Compose, and Linux systemd VMs.
+- Live telemetry checklist confirms heartbeat, Promtail logs, and Prometheus agent remote-write metrics within seconds.
 
-Visual — provider interfaces and rollout stages.
+Visual — Connect app 3-step wizard and live connector checklist.
 
-## 11. Business value
+## 11. Multi-environment healing & edge security model
 
-- Measure time saved on common, repeatable incidents.
-- Give operators a consistent review and escalation record.
-- Evaluate adoption with a small allowlist of approved workloads and rules.
+- Unified `autoheal_target_*` metrics and a shared LangGraph pipeline remediate Kubernetes, Docker, and systemd targets through an environment capability matrix.
+- The edge agent (`connector/agent/`) makes outbound-only calls, enforces a local target/action allowlist and memory caps, and executes only typed SDK/argv operations (`shell=False`).
+- Recurrence escalation stops blind repeated limit bumps on leaking apps (`recurrence >= 2` within 1 hour escalates as a likely code defect).
+
+Visual — SaaS architecture and capability matrix diagram.
+
+## 12. Real-client verification results (external Payments & Inventory API)
+
+- With Groq LLM enabled (`openai/gpt-oss-120b`), external `payments-api` (Docker) connected with live heartbeat, logs, and metrics:
+  - **Crash (`docker kill`)**: detected in `30.1 s`, healed via `restart_service` (`agent:docker`) and verified in `24.72 s`.
+  - **Memory leak (OOM #1)**: detected in `24.2 s`, raised `256 MiB → 512 MiB` via `increase_memory_limit` and verified in `24.01 s`.
+  - **Memory leak recurrence (OOM #2)**: detected in `20.2 s` and escalated without raising limits again.
+  - **Bad-currency 500 burst**: escalated via `escalate_to_dev` with Python stack-trace evidence and zero restarts.
+
+Visual — Real-client E2E summary table and App detail view.
+
+## 13. Roadmap & business value
+
+- Migrate K8s log collection from Promtail to Grafana Alloy; ship in-cluster Helm connector chart for external customer K8s clusters.
+- Upgrade logical label tenancy to hard multi-tenant enforcement via Loki `X-Scope-OrgID` (`auth_enabled: true`) and Grafana Mimir.
+- Measure mean time to heal on common incidents while preserving consistent operator review, audit trails, and escalation records.
 
 Visual — final incident timeline with detection, decision and recovery timestamps.
+

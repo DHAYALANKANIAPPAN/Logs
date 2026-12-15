@@ -5,12 +5,30 @@ import httpx
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
+from .auth import client_ip, require_ingest_app, require_tenant
 from .config import Config
-from .providers.k8s import KubeError
 from .runtime import Runtime
-from .schemas import Ack, App, EnableAutoheal, Health, Incident, ScenarioView, Settings, SettingsPatch, Simulate, Stats, Status
+from .schemas import (
+    Ack,
+    AgentActionMessage,
+    AgentActionResult,
+    AgentHeartbeat,
+    AppRegister,
+    AppRegistered,
+    AppView,
+    EnableAutoheal,
+    Health,
+    Incident,
+    Settings,
+    SettingsPatch,
+    Stats,
+    Status,
+    TenantCreate,
+    TenantCreated,
+    TenantView,
+)
 
 PREFIX = "/api/v1"
 
@@ -29,91 +47,205 @@ def create_app(config: Config | None = None) -> FastAPI:
             finally:
                 await service.stop()
 
-    api = FastAPI(title="Autoheal API", version="0.1.0", lifespan=lifespan)
-    api.add_middleware(CORSMiddleware, allow_origins=config.origins, allow_methods=["GET", "POST"],
-                       allow_headers=["Content-Type"])
-    api.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
+    api = FastAPI(title="Autoheal SaaS API", version="0.2.0", lifespan=lifespan)
+    api.add_middleware(
+        CORSMiddleware,
+        allow_origins=config.origins,
+        allow_methods=["GET", "POST", "DELETE"],
+        allow_headers=["Content-Type", "Authorization"],
+    )
+    api.add_middleware(
+        TrustedHostMiddleware,
+        allowed_hosts=["localhost", "127.0.0.1", "host.docker.internal", "testserver"],
+    )
 
     @api.middleware("http")
     async def protect_local_mutations(request: Request, call_next):
         origin = request.headers.get("origin")
-        if request.method == "POST" and origin is not None and origin not in config.origins:
-            return JSONResponse({"detail": "This browser origin cannot change the local demo."}, status_code=403)
+        if request.method in {"POST", "DELETE"} and origin is not None and origin not in config.origins:
+            return JSONResponse({"detail": "This browser origin cannot change the workspace."}, status_code=403)
         return await call_next(request)
 
     def runtime(request: Request) -> Runtime:
         return request.app.state.runtime
 
     Service = Annotated[Runtime, Depends(runtime)]
+    Tenant = Annotated[TenantView, Depends(require_tenant)]
+    IngestApp = Annotated[AppView, Depends(require_ingest_app)]
 
-    def find(service: Runtime, incident_id: str) -> Incident:
-        if item := service.store.get(incident_id):
+    def find_incident(service: Runtime, tenant_id: str, incident_id: str) -> Incident:
+        if item := service.store.get(incident_id, tenant_id=tenant_id):
             return item
         raise HTTPException(404, "Incident not found.")
 
-    @api.get(PREFIX + "/health", response_model=Health)
+    # ---- Public Health ----
+
+    @api.get("/health", response_model=Health)
     async def health(service: Service):
         return await service.health()
 
-    @api.get(PREFIX + "/apps", response_model=list[App])
-    async def apps(service: Service):
-        return service.apps()
+    # ---- Tenants ----
+
+    @api.post(PREFIX + "/tenants", response_model=TenantCreated, status_code=201)
+    async def create_tenant(request: Request, service: Service, body: TenantCreate):
+        if not service.tenant_create_limiter.record(client_ip(request)):
+            raise HTTPException(429, "Too many workspace creation requests.")
+        return service.create_tenant(body.name)
+
+    @api.get(PREFIX + "/tenant", response_model=TenantView)
+    async def get_tenant(tenant: Tenant):
+        return tenant
+
+    @api.delete(PREFIX + "/tenant", response_model=Ack)
+    async def delete_tenant(service: Service, tenant: Tenant):
+        service.store.delete_tenant(tenant.id)
+        return Ack(detail="Workspace deleted.")
+
+    # ---- Per-Tenant Settings ----
+
+    @api.get(PREFIX + "/settings", response_model=Settings)
+    async def get_settings(tenant: Tenant):
+        return tenant.settings
+
+    @api.post(PREFIX + "/settings", response_model=Settings)
+    async def update_settings(service: Service, tenant: Tenant, body: SettingsPatch):
+        return service.change_settings(tenant, body)
+
+    @api.post(PREFIX + "/settings/autoheal", response_model=Settings)
+    async def enable_autoheal(service: Service, tenant: Tenant, body: EnableAutoheal):
+        return service.change_settings(tenant, SettingsPatch(autoheal_enabled=body.enabled))
+
+    # ---- Apps ----
+
+    @api.post(PREFIX + "/apps", response_model=AppRegistered, status_code=201)
+    async def register_app(service: Service, tenant: Tenant, body: AppRegister):
+        try:
+            return await service.register_app(tenant, body)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
+
+    @api.get(PREFIX + "/apps", response_model=list[AppView])
+    async def list_apps(service: Service, tenant: Tenant):
+        apps = service.store.list_apps(tenant.id)
+        return [await service.refresh_app_connector(app) for app in apps]
+
+    @api.get(PREFIX + "/apps/{app_id}", response_model=AppView)
+    async def get_app(service: Service, tenant: Tenant, app_id: str):
+        app = service.store.get_app(tenant.id, app_id)
+        if app is None:
+            raise HTTPException(404, "App not found.")
+        return await service.refresh_app_connector(app)
+
+    @api.delete(PREFIX + "/apps/{app_id}", response_model=Ack)
+    async def delete_app(service: Service, tenant: Tenant, app_id: str):
+        if not service.store.delete_app(tenant.id, app_id):
+            raise HTTPException(404, "App not found.")
+        return Ack(detail="App removed.")
+
+    @api.post(PREFIX + "/apps/{app_id}/rotate-token", response_model=AppRegistered)
+    async def rotate_token(service: Service, tenant: Tenant, app_id: str):
+        result = service.rotate_app_token(tenant, app_id)
+        if result is None:
+            raise HTTPException(404, "App not found.")
+        return result
+
+    # ---- Incidents & Stats ----
 
     @api.get(PREFIX + "/incidents", response_model=list[Incident])
-    async def incidents(service: Service, status: Status | None = None,
-                        app: Annotated[str | None, Query(max_length=190)] = None):
-        return service.store.list(status, app)
+    async def incidents(
+        service: Service,
+        tenant: Tenant,
+        status: Status | None = None,
+        app: Annotated[str | None, Query(max_length=190)] = None,
+    ):
+        return service.store.list(tenant.id, status, app)
 
     @api.get(PREFIX + "/incidents/{incident_id}", response_model=Incident)
-    async def incident(service: Service, incident_id: str):
-        return find(service, incident_id)
+    async def incident(service: Service, tenant: Tenant, incident_id: str):
+        return find_incident(service, tenant.id, incident_id)
 
     @api.post(PREFIX + "/incidents/{incident_id}/approve", response_model=Incident)
-    async def approve(service: Service, incident_id: str):
+    async def approve(service: Service, tenant: Tenant, incident_id: str):
+        item = find_incident(service, tenant.id, incident_id)
         try:
-            return service.approve(find(service, incident_id))
+            return service.approve(tenant, item)
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from exc
 
     @api.get(PREFIX + "/stats", response_model=Stats)
-    async def stats(service: Service):
-        return service.stats()
+    async def stats(service: Service, tenant: Tenant):
+        return service.stats(tenant)
 
-    @api.get(PREFIX + "/simulate/scenarios", response_model=list[ScenarioView])
-    async def scenarios(service: Service):
-        return service.chaos.views()
+    # ---- Agent Protocol ----
 
-    @api.post(PREFIX + "/simulate", response_model=Ack, status_code=202)
-    async def simulate(service: Service, body: Simulate):
+    @api.post("/agent/v1/heartbeat", response_model=Ack)
+    async def agent_heartbeat(service: Service, app: IngestApp, body: AgentHeartbeat):
         try:
-            await service.trigger(body.scenario, body.target_app)
+            service.record_heartbeat(app, body)
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from exc
-        except (KubeError, httpx.HTTPError) as exc:
-            raise HTTPException(502, f"Demo injection failed ({type(exc).__name__}). Check the demo cluster and reset the scenario.") from exc
-        return Ack(detail="Scenario triggered.")
+        return Ack(detail="Heartbeat recorded.")
 
-    @api.post(PREFIX + "/simulate/reset", response_model=Ack)
-    async def reset(service: Service):
-        try:
-            await service.reset()
-        except ValueError as exc:
-            raise HTTPException(409, str(exc)) from exc
-        except (KubeError, httpx.HTTPError) as exc:
-            raise HTTPException(502, f"Demo reset failed ({type(exc).__name__}). Check demo Deployment readiness.") from exc
-        return Ack(detail="Demo baseline restored.")
+    @api.get("/agent/v1/actions/next", response_model=list[AgentActionMessage])
+    async def agent_next_actions(
+        request: Request,
+        service: Service,
+        app: IngestApp,
+        wait: Annotated[int, Query(ge=0, le=25)] = 20,
+    ):
+        return await service.poll_actions(app, wait, is_disconnected=request.is_disconnected)
 
-    @api.get(PREFIX + "/settings", response_model=Settings)
-    async def get_settings(service: Service):
-        return service.settings
+    @api.post("/agent/v1/actions/{action_id}/result", response_model=Ack)
+    async def agent_action_result(
+        service: Service,
+        app: IngestApp,
+        action_id: str,
+        body: AgentActionResult,
+    ):
+        updated = service.complete_action(app, action_id, body)
+        if updated is None:
+            raise HTTPException(404, "Action not found.")
+        return Ack(detail="Action result recorded.")
 
-    @api.post(PREFIX + "/settings", response_model=Settings)
-    async def settings(service: Service, body: SettingsPatch):
-        return service.change_settings(body)
+    # ---- Ingest Gateway ----
 
-    @api.post(PREFIX + "/settings/autoheal", response_model=Settings)
-    async def enable_autoheal(service: Service, body: EnableAutoheal):
-        return service.change_settings(SettingsPatch(autoheal_enabled=body.enabled))
+    @api.post("/ingest/v1/loki/push")
+    async def ingest_loki(request: Request, service: Service, app: IngestApp):
+        body = await request.body()
+        headers = {}
+        if ct := request.headers.get("content-type"):
+            headers["Content-Type"] = ct
+        if ce := request.headers.get("content-encoding"):
+            headers["Content-Encoding"] = ce
+        upstream = await service.http.post(
+            f"{service.config.loki}/loki/api/v1/push",
+            content=body,
+            headers=headers,
+            timeout=10,
+        )
+        if 200 <= upstream.status_code < 300:
+            service.mark_telemetry_flowing(app, logs=True)
+        return Response(content=upstream.content, status_code=upstream.status_code)
+
+    @api.post("/ingest/v1/prom/write")
+    async def ingest_prom(request: Request, service: Service, app: IngestApp):
+        body = await request.body()
+        headers = {}
+        if ct := request.headers.get("content-type"):
+            headers["Content-Type"] = ct
+        if ce := request.headers.get("content-encoding"):
+            headers["Content-Encoding"] = ce
+        if ver := request.headers.get("x-prometheus-remote-write-version"):
+            headers["X-Prometheus-Remote-Write-Version"] = ver
+        upstream = await service.http.post(
+            f"{service.config.prometheus}/api/v1/write",
+            content=body,
+            headers=headers,
+            timeout=10,
+        )
+        if 200 <= upstream.status_code < 300:
+            service.mark_telemetry_flowing(app, metrics=True)
+        return Response(content=upstream.content, status_code=upstream.status_code)
 
     return api
 

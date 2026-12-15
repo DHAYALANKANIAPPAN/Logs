@@ -11,6 +11,7 @@ grafana:
       isDefault: false
 prometheus:
   prometheusSpec:
+    enableRemoteWriteReceiver: true
     serviceMonitorSelectorNilUsesHelmValues: false
     podMonitorSelectorNilUsesHelmValues: false
     scrapeInterval: 15s

@@ -1,0 +1,88 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: pharma-demo
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pharma-catalog
+  namespace: pharma-demo
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: pharma-catalog
+  template:
+    metadata:
+      labels:
+        app: pharma-catalog
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/path: /metrics
+        prometheus.io/port: "8080"
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: catalog
+          image: pharma-catalog:kaggle
+          imagePullPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          ports:
+            - name: http
+              containerPort: 8080
+          resources:
+            requests:
+              cpu: 100m
+              memory: 48Mi
+            limits:
+              cpu: 1000m
+              memory: 96Mi
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+            periodSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /live
+              port: http
+            periodSeconds: 10
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pharma-catalog
+  namespace: pharma-demo
+  labels:
+    app: pharma-catalog
+  annotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/path: /metrics
+    prometheus.io/port: "8080"
+spec:
+  selector:
+    app: pharma-catalog
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: pharma-catalog
+  namespace: pharma-demo
+spec:
+  selector:
+    matchLabels:
+      app: pharma-catalog
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 10s

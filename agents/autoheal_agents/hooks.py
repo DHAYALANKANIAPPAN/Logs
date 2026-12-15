@@ -19,16 +19,33 @@ def append_record(config: Config, filename: str, record: dict):
         os.fsync(target.fileno())
 
 
-async def run_hooks(config: Config, store: Store, http: httpx.AsyncClient, item: Incident, phase: Phase,
-                    plan: Plan | None, snapshot: Snapshot | None, failure: str | None = None) -> bool:
+async def run_hooks(
+    config: Config,
+    store: Store,
+    http: httpx.AsyncClient,
+    item: Incident,
+    phase: Phase,
+    plan: Plan | None,
+    snapshot: Snapshot | None,
+    failure: str | None = None,
+    webhook_url: str | None = None,
+) -> bool:
     names = config.policy.pre_heal if phase == "pre_heal" else config.policy.post_heal
     audited = phase == "post_heal"
+    target_webhook = (webhook_url or config.alert_webhook or "").strip()
     for name in names:
         event = HookResult(phase=phase, name=name, status="done")
         record = {
-            "ts": now().isoformat(), "incident_id": item.id, "workload": item.target,
-            "phase": phase, "action": asdict(plan) if plan else None,
-            "verified": item.verified, "failure": failure, "attempt": item.action_attempts,
+            "ts": now().isoformat(),
+            "tenant_id": item.tenant_id,
+            "incident_id": item.id,
+            "workload": item.target_key,
+            "env_type": item.env_type,
+            "phase": phase,
+            "action": asdict(plan) if plan else None,
+            "verified": item.verified,
+            "failure": failure,
+            "attempt": item.action_attempts,
         }
         try:
             if name == "audit_log":
@@ -40,13 +57,16 @@ async def run_hooks(config: Config, store: Store, http: httpx.AsyncClient, item:
                     raise ValueError("Workload snapshot unavailable")
                 resources = {key: value.get("resources", {}) for key, value in snapshot.containers.items()}
                 append_record(config, "snapshots.jsonl", {
-                    **record, "revision": snapshot.revision, "image": snapshot.current_image,
-                    "replicas": snapshot.desired, "resources": resources,
+                    **record,
+                    "revision": snapshot.revision,
+                    "image": snapshot.current_image,
+                    "replicas": snapshot.desired,
+                    "resources": resources,
                 })
                 event.detail = f"Saved revision {snapshot.revision}, image, replica count and resource limits."
             elif name == "notify_webhook":
-                if config.alert_webhook:
-                    response = await http.post(config.alert_webhook, json=record, timeout=4)
+                if target_webhook:
+                    response = await http.post(target_webhook, json=record, timeout=4)
                     response.raise_for_status()
                     event.detail = f"Webhook accepted the event ({response.status_code})."
                 else:

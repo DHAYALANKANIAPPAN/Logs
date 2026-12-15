@@ -27,7 +27,7 @@ cleanup() {
 }
 trap 'exit 0' TERM INT
 trap cleanup EXIT
-forward -n monitoring port-forward svc/autoheal-grafana 3000:80 > data/grafana-forward.log 2>&1 & workers+=("$!")
+forward -n monitoring port-forward svc/autoheal-grafana "${AUTOHEAL_GRAFANA_PORT:-3000}:80" > data/grafana-forward.log 2>&1 & workers+=("$!")
 forward -n monitoring port-forward svc/autoheal-monitoring-prometheus 9090:9090 > data/prometheus-forward.log 2>&1 & workers+=("$!")
 forward -n monitoring port-forward svc/loki 3100:3100 > data/loki-forward.log 2>&1 & workers+=("$!")
 forward proxy --address=127.0.0.1 --port=8001 > data/kube-proxy.log 2>&1 & workers+=("$!")

@@ -7,7 +7,7 @@ from autoheal_agents.fallback import playbook_action
 from .config import Config
 from .providers.base import Plan, Snapshot
 from .providers.k8s import valid_name
-from .schemas import Action, ActionParams, Incident, now
+from .schemas import CAPABILITIES, Action, ActionParams, Incident, now, validate_safe_id
 
 QUANTITY = re.compile(r"([+]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+))(Ki|Mi|Gi|Ti|Pi|Ei|[nmu]|[kKMGTPE]|[eE][+-]?[0-9]+)?")
 SUFFIXES = {
@@ -21,17 +21,17 @@ MIB = 1024**2
 def memory_bytes(value: str) -> int:
     match = QUANTITY.fullmatch(value)
     if not match:
-        raise ValueError("Unsupported Kubernetes memory quantity")
+        raise ValueError("Unsupported memory quantity")
     number, suffix = match.groups()
     try:
         if suffix and suffix.startswith(("e", "E")) and len(suffix) > 1:
             exponent = int(suffix[1:])
             if abs(exponent) > 30:
-                raise ValueError("Unsafe Kubernetes memory exponent")
+                raise ValueError("Unsafe memory exponent")
             return int(Decimal(number).scaleb(exponent))
         return int(Decimal(number) * SUFFIXES.get(suffix, 1))
     except (InvalidOperation, OverflowError) as exc:
-        raise ValueError("Unsupported Kubernetes memory quantity") from exc
+        raise ValueError("Unsupported memory quantity") from exc
 
 
 @dataclass(frozen=True)
@@ -45,12 +45,29 @@ def validate(config: Config, item: Incident, snapshot: Snapshot | None, action: 
     policy = config.policy
     if action not in policy.allowed_actions:
         return Gate(None, "Action is outside the allowlist.")
+    if action not in CAPABILITIES[item.env_type]:
+        return Gate(
+            Plan("escalate_to_dev"),
+            f"Action {action} is unsupported for {item.env_type}; converted to escalate_to_dev.",
+        )
     if action == "escalate_to_dev":
         return Gate(Plan(action))
-    if item.namespace in policy.namespace_denylist:
-        return Gate(None, "Namespace is read-only under policy.")
-    if not valid_name(item.namespace) or not valid_name(item.app) or item.kind != "Deployment":
-        return Gate(None, "The workload is outside the typed Deployment executor.")
+
+    if item.env_type == "kubernetes":
+        try:
+            target = item.kubernetes_target()
+        except ValueError:
+            return Gate(None, "The workload is outside the typed Deployment executor.")
+        if target.namespace in policy.namespace_denylist:
+            return Gate(None, "Namespace is read-only under policy.")
+        if not valid_name(target.namespace) or not valid_name(target.workload):
+            return Gate(None, "The workload is outside the typed Deployment executor.")
+    else:
+        try:
+            validate_safe_id(item.app, "app")
+        except ValueError as exc:
+            return Gate(None, str(exc))
+
     if snapshot is None:
         return Gate(None, "Current workload state could not be verified.")
     if action != playbook_action(config, item):
@@ -83,11 +100,14 @@ def validate(config: Config, item: Incident, snapshot: Snapshot | None, action: 
         container = item.container
         if container is None and len(snapshot.containers) == 1:
             container = next(iter(snapshot.containers))
-        if not valid_name(container) or container not in snapshot.containers:
-            return Gate(None, "No unambiguous affected container exists.")
+        if item.env_type == "kubernetes":
+            if not valid_name(container) or container not in snapshot.containers:
+                return Gate(None, "No unambiguous affected container exists.")
+        elif container is None or container not in snapshot.containers:
+            return Gate(None, "No memory target metadata exists in current snapshot.")
         raw = snapshot.containers[container].get("resources", {}).get("limits", {}).get("memory")
         if not raw:
-            return Gate(None, "The affected container has no existing memory limit.")
+            return Gate(None, "The affected workload has no existing memory limit.")
         try:
             current = memory_bytes(raw)
             cap = memory_bytes(policy.max_memory)

@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 set -uo pipefail
 source "$(dirname -- "${BASH_SOURCE[0]}")/../infra/scripts/common.sh"
+
 labels=()
 results=()
 failed=0
+
 run() {
   local title=$1
   shift
@@ -16,13 +18,17 @@ run() {
     failed=1
   fi
 }
+
 run 'Preflight' scripts/00_preflight.sh
 run 'Infrastructure' scripts/01_verify_infra.sh
-run 'Backend API' scripts/02_verify_backend.sh
-run 'Bad release end-to-end' scripts/03_e2e_chaos.sh bad_release_crash
+run 'Unit & integration tests' .venv/bin/pytest -q
 run 'Frontend build' npm --prefix frontend run build
-printf '\n%-27s %s\n' 'Check' 'Result'
+run 'Frontend lint' npm --prefix frontend run lint
+run 'Frontend tests' npm --prefix frontend test
+run 'Docker real test (crash)' bash scripts/run_real_client_test.sh --env docker --scenarios crash --llm off
+
+printf '\n%-30s %s\n' 'Check' 'Result'
 for i in "${!labels[@]}"; do
-  printf '%-27s %s\n' "${labels[i]}" "${results[i]}"
+  printf '%-30s %s\n' "${labels[i]}" "${results[i]}"
 done
 exit "$failed"

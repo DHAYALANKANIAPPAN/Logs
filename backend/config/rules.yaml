@@ -11,63 +11,106 @@ measurements:
     sum by(namespace,pod) (increase(kube_pod_container_status_restarts_total[1h]))
   error_rate_per_min: >-
     60 * sum by(namespace,pod) ((rate(http_requests_total{status=~"5.."}[1m]) or rate(http_requests_total{code=~"5.."}[1m])))
-rules:
-  - id: crash_loop
-    severity: CRITICAL
-    matched: Container is crash-looping, repeatedly restarting, or unready after a recent failed restart
-    query: >-
-      (kube_pod_container_status_waiting_reason{reason="CrashLoopBackOff"} == 1)
-      or on(namespace,pod,container)
-      (increase(kube_pod_container_status_restarts_total[5m]) >= 3)
-      or on(namespace,pod,container)
-      ((kube_pod_container_status_last_terminated_reason{reason="Error"} == 1)
-       and on(namespace,pod,container) (time() - kube_pod_container_status_last_terminated_timestamp < 120)
-       and on(namespace,pod,container) (kube_pod_container_status_restarts_total > 0)
-       and on(namespace,pod,container) (kube_pod_container_status_ready == 0))
-  - id: oom_killed
-    severity: CRITICAL
-    matched: Recent container termination reason is OOMKilled
-    query: >-
-      (kube_pod_container_status_last_terminated_reason{reason="OOMKilled"} == 1)
-      and on(namespace,pod,container)
-      (time() - kube_pod_container_status_last_terminated_timestamp < 300)
-      and on(namespace,pod,container)
-      (kube_pod_container_status_restarts_total > 0)
-  - id: image_pull_backoff
-    severity: HIGH
-    matched: Kubernetes reports an image pull failure
-    query: 'kube_pod_container_status_waiting_reason{reason=~"ImagePullBackOff|ErrImagePull"} == 1'
-  - id: not_ready
-    severity: HIGH
-    matched: Available replicas below desired for at least 30 seconds
-    query: >-
-      (max_over_time((kube_deployment_status_replicas_available >= bool on(namespace,deployment)
-      kube_deployment_spec_replicas)[30s:5s]) == 0
-      and on(namespace,deployment) (time() - kube_deployment_created > 30))
-      or (max_over_time((kube_statefulset_status_replicas_ready >= bool on(namespace,statefulset)
-      kube_statefulset_replicas)[30s:5s]) == 0
-      and on(namespace,statefulset) (time() - kube_statefulset_created > 30))
-      or (max_over_time((kube_daemonset_status_number_available >= bool on(namespace,daemonset)
-      kube_daemonset_status_desired_number_scheduled)[30s:5s]) == 0
-      and on(namespace,daemonset) (time() - kube_daemonset_created > 30))
-  - id: high_memory
-    severity: WARNING
-    matched: Memory usage exceeds 90% of the limit for one minute
-    query: *memory
-    for_seconds: 60
-  - id: high_cpu
-    severity: WARNING
-    matched: CPU usage exceeds 90% of the limit for two minutes
-    query: *cpu
-    for_seconds: 120
-  - id: error_rate_high
-    severity: HIGH
-    matched: HTTP 5xx share exceeds 5% over one minute
-    query: >-
-      sum by(namespace,pod) ((rate(http_requests_total{status=~"5.."}[1m]) or rate(http_requests_total{code=~"5.."}[1m])))
-      / sum by(namespace,pod) (rate(http_requests_total[1m])) > 0.05
-      and on(namespace,pod)
-      sum by(namespace,pod) (rate(http_requests_total{status=~"5.."}[1m]) or rate(http_requests_total{code=~"5.."}[1m])) > 1
+
+environments:
+  kubernetes:
+    - id: crash_loop
+      severity: CRITICAL
+      matched: Container is crash-looping, repeatedly restarting, or unready after a recent failed restart
+      query: >-
+        (kube_pod_container_status_waiting_reason{reason="CrashLoopBackOff"} == 1)
+        or on(namespace,pod,container)
+        (increase(kube_pod_container_status_restarts_total[5m]) >= 3)
+        or on(namespace,pod,container)
+        ((kube_pod_container_status_last_terminated_reason{reason="Error"} == 1)
+         and on(namespace,pod,container) (time() - kube_pod_container_status_last_terminated_timestamp < 120)
+         and on(namespace,pod,container) (kube_pod_container_status_restarts_total > 0)
+         and on(namespace,pod,container) (kube_pod_container_status_ready == 0))
+    - id: oom_killed
+      severity: CRITICAL
+      matched: Recent container termination reason is OOMKilled
+      query: >-
+        (kube_pod_container_status_last_terminated_reason{reason="OOMKilled"} == 1)
+        and on(namespace,pod,container)
+        (time() - kube_pod_container_status_last_terminated_timestamp < 300)
+        and on(namespace,pod,container)
+        (kube_pod_container_status_restarts_total > 0)
+    - id: image_pull_backoff
+      severity: HIGH
+      matched: Kubernetes reports an image pull failure
+      query: 'kube_pod_container_status_waiting_reason{reason=~"ImagePullBackOff|ErrImagePull"} == 1'
+    - id: not_ready
+      severity: HIGH
+      matched: Available replicas below desired for at least 30 seconds
+      query: >-
+        (max_over_time((kube_deployment_status_replicas_available >= bool on(namespace,deployment)
+        kube_deployment_spec_replicas)[30s:5s]) == 0
+        and on(namespace,deployment) (time() - kube_deployment_created > 30))
+        or (max_over_time((kube_statefulset_status_replicas_ready >= bool on(namespace,statefulset)
+        kube_statefulset_replicas)[30s:5s]) == 0
+        and on(namespace,statefulset) (time() - kube_statefulset_created > 30))
+        or (max_over_time((kube_daemonset_status_number_available >= bool on(namespace,daemonset)
+        kube_daemonset_status_desired_number_scheduled)[30s:5s]) == 0
+        and on(namespace,daemonset) (time() - kube_daemonset_created > 30))
+    - id: high_memory
+      severity: WARNING
+      matched: Memory usage exceeds 90% of the limit for one minute
+      query: *memory
+      for_seconds: 60
+    - id: high_cpu
+      severity: WARNING
+      matched: CPU usage exceeds 90% of the limit for two minutes
+      query: *cpu
+      for_seconds: 120
+    - id: error_rate_high
+      severity: HIGH
+      matched: HTTP 5xx share exceeds 5% over one minute
+      query: >-
+        sum by(namespace,pod) ((rate(http_requests_total{status=~"5.."}[1m]) or rate(http_requests_total{code=~"5.."}[1m])))
+        / sum by(namespace,pod) (rate(http_requests_total[1m])) > 0.05
+        and on(namespace,pod)
+        sum by(namespace,pod) (rate(http_requests_total{status=~"5.."}[1m]) or rate(http_requests_total{code=~"5.."}[1m])) > 1
+
+  docker: &remote_rules
+    - id: oom_killed
+      severity: CRITICAL
+      matched: Target stopped due to OOM kill
+      query: 'autoheal_target_oom_killed{tenant_id="{tenant_id}",app="{app}"} == 1'
+      for_seconds: 0
+    - id: crash_loop
+      severity: CRITICAL
+      matched: Target restarted 3 or more times within 5 minutes
+      query: 'increase(autoheal_target_restarts_total{tenant_id="{tenant_id}",app="{app}"}[5m]) >= 3'
+      for_seconds: 0
+    - id: target_down
+      severity: CRITICAL
+      matched: Target process or container is down
+      query: 'autoheal_target_up{tenant_id="{tenant_id}",app="{app}"} == 0'
+      for_seconds: 15
+    - id: error_rate_high
+      severity: HIGH
+      matched: Error rate exceeds threshold over one minute
+      query: >-
+        (sum(rate(http_requests_total{tenant_id="{tenant_id}",app="{app}",status=~"5.."}[1m]))
+        / sum(rate(http_requests_total{tenant_id="{tenant_id}",app="{app}"}[1m])) > 0.05)
+        and (sum(rate(http_requests_total{tenant_id="{tenant_id}",app="{app}",status=~"5.."}[1m])) > 1)
+      log_query: 'sum(count_over_time({tenant_id="{tenant_id}",app="{app}"} |~ "(?i)(\"level\"\\s*:\\s*\"error\"|\\bERROR\\b|\\bTraceback\\b)" [1m]))'
+      for_seconds: 10
+    - id: high_memory
+      severity: WARNING
+      matched: Memory usage exceeds 90% of the configured limit
+      query: >-
+        100 * max(autoheal_target_memory_bytes{tenant_id="{tenant_id}",app="{app}"})
+        / (max(autoheal_target_memory_limit_bytes{tenant_id="{tenant_id}",app="{app}"}) > 0) > 90
+      for_seconds: 90
+    - id: high_cpu
+      severity: WARNING
+      matched: CPU usage exceeds 90% of the configured limit
+      query: '100 * max(autoheal_target_cpu_ratio{tenant_id="{tenant_id}",app="{app}"}) > 90'
+      for_seconds: 120
+
+  vm: *remote_rules
+
 thresholds:
   high_memory: 90
   high_cpu: 90

@@ -1,12 +1,9 @@
-import { Cell, Pie, PieChart } from 'recharts'
-
 export default function JudgeScore({ score }: { score: number }) {
-  return <div aria-hidden="true">
-    <PieChart width={56} height={56}>
-      <Pie data={[{ value: score }, { value: 1 - score }]} dataKey="value" startAngle={90} endAngle={-270} innerRadius={24} outerRadius={28} stroke="none" isAnimationActive={false}>
-        <Cell fill="var(--cyan)"/>
-        <Cell fill="var(--line)"/>
-      </Pie>
-    </PieChart>
-  </div>
+  const value = Math.max(0, Math.min(100, Math.round(score * 100)))
+  return (
+    <div className="judge-score">
+      <span>Review score <strong>{value}<small>/100</small></strong></span>
+      <meter aria-label="Review score" min={0} max={100} value={value}/>
+    </div>
+  )
 }

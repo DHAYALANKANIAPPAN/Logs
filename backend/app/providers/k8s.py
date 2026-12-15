@@ -108,7 +108,7 @@ class K8sProvider:
 
     async def logs(self, selector: dict[str, str], start: float, end: float | None = None,
                    limit: int = 100, pattern: str | None = None) -> list[LogLine]:
-        if self.labels and not {"namespace", "pod"}.issubset(self.labels):
+        if "namespace" in selector and self.labels and not {"namespace", "pod"}.issubset(self.labels):
             raise ValueError("Loki needs namespace and pod labels for workload correlation")
         matchers = ",".join(f"{key}={json.dumps(value)}" for key, value in selector.items())
         query = "{" + matchers + "}"
@@ -122,11 +122,25 @@ class K8sProvider:
         result = []
         for stream in response.json()["data"]["result"]:
             labels = stream["stream"]
-            if "namespace" not in labels or "pod" not in labels:
+            ns = labels.get("namespace") or labels.get("tenant_id")
+            pod = labels.get("pod") or labels.get("app")
+            if not ns or not pod:
                 continue
-            result.extend(LogLine(labels["namespace"], labels["pod"], labels.get("container"), int(ts) / 1e9, line)
+            result.extend(LogLine(ns, pod, labels.get("container") or labels.get("app"), int(ts) / 1e9, line)
                           for ts, line in stream["values"])
         return sorted(result, key=lambda line: line.ts, reverse=True)
+
+    async def loki_instant(self, query: str) -> float:
+        response = await self.http.get(
+            f"{self.config.loki}/loki/api/v1/query",
+            params={"query": query},
+        )
+        response.raise_for_status()
+        payload = response.json()
+        results = payload.get("data", {}).get("result", [])
+        if not results:
+            return 0.0
+        return sum(float(item["value"][1]) for item in results if item.get("value"))
 
     async def discover(self) -> Inventory:
         queries = [metric for _, desired, ready in WORKLOAD_METRICS.values() for metric in (desired, ready)]
@@ -188,9 +202,8 @@ class K8sProvider:
         return None
 
     async def snapshot(self, incident: Incident) -> Snapshot:
-        if incident.kind != "Deployment":
-            raise ValueError("Typed remediation currently requires a Deployment")
-        namespace, name = require_name(incident.namespace), require_name(incident.app)
+        target = incident.kubernetes_target()
+        namespace, name = require_name(target.namespace), require_name(target.workload)
         raw = await kubectl("-n", namespace, "get", "deployment", name, "-o", "json")
         deployment = json.loads(raw)
         listing, pod_list = await asyncio.gather(
@@ -235,9 +248,8 @@ class K8sProvider:
 
 
 async def apply_plan(incident: Incident, plan: Plan, dry_run: bool = False) -> str:
-    namespace, name = require_name(incident.namespace), require_name(incident.app)
-    if incident.kind != "Deployment":
-        raise ValueError("Typed remediation currently requires a Deployment")
+    registered = incident.kubernetes_target()
+    namespace, name = require_name(registered.namespace), require_name(registered.workload)
     target = f"deployment/{name}"
     match plan.action:
         case "restart_service":

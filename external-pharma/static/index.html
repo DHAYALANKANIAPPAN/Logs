@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pharma Catalog</title>
+  <link rel="stylesheet" href="/assets/catalog.css">
+  <script type="module" src="/assets/catalog.js"></script>
+</head>
+<body>
+  <header><a href="/">Pharma Catalog</a><a id="source" href="https://www.kaggle.com/datasets/shudhanshusingh/az-medicine-dataset-of-india">Kaggle source ↗</a></header>
+  <main>
+    <h1>Formulation explorer</h1>
+    <form id="search">
+      <label for="query">Brand, manufacturer or ingredient</label>
+      <div class="actions"><input id="query" name="q" maxlength="100" type="search"><button>Search catalog</button><a id="export" href="/api/export">Export JSON</a></div>
+    </form>
+    <p id="message" role="status" aria-live="polite"></p>
+    <dl class="summary">
+      <div><dt>Matching catalog entries</dt><dd id="matched">—</dd></div>
+      <div><dt>Manufacturers</dt><dd id="manufacturers">—</dd></div>
+      <div><dt>Marked discontinued</dt><dd id="discontinued">—</dd></div>
+    </dl>
+    <details><summary>Category breakdown</summary><ul id="categories"></ul></details>
+    <div class="scroll" tabindex="0" role="region" aria-label="Catalog results">
+      <table>
+        <thead><tr><th scope="col">Brand</th><th scope="col">Composition</th><th scope="col">Manufacturer</th><th scope="col">Pack</th><th scope="col">Listed INR</th><th scope="col">Catalog status</th></tr></thead>
+        <tbody id="results"></tbody>
+      </table>
+    </div>
+    <nav aria-label="Results pages"><button id="prev" disabled>Previous</button><button id="next" disabled>Next</button></nav>
+    <p class="provenance">Catalog research data. Pricing and discontinuation reflect the source snapshot.</p>
+  </main>
+</body>
+</html>

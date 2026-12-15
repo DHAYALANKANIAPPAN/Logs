@@ -6,11 +6,17 @@ from dataclasses import dataclass, field
 from autoheal_agents.redact import redact_logs
 
 from .config import Config
-from .providers.base import Inventory, LogLine, Sample
+from .providers.base import Inventory, LogLine, Sample, Snapshot
 from .providers.k8s import K8sProvider
-from .schemas import Evidence, Incident, Severity, Signal, now
+from .schemas import AppView, Check, Evidence, Incident, Metrics, Pods, Severity, Signal, Verification, now, validate_safe_id
 
 logger = logging.getLogger(__name__)
+
+
+def render_query(template: str, tenant_id: str, app_name: str) -> str:
+    tid = validate_safe_id(tenant_id, "tenant_id")
+    aname = validate_safe_id(app_name, "app")
+    return template.replace("{tenant_id}", tid).replace("{app}", aname)
 
 
 @dataclass
@@ -92,6 +98,8 @@ class Observer:
 
     async def fresh_logs(self, inventory: Inventory) -> list[LogLine]:
         namespaces = sorted({app.namespace for app in inventory.apps.values()})
+        if not namespaces:
+            return []
         start = now().timestamp() - self.config.log_window
         results = await asyncio.gather(*(self.provider.logs({"namespace": ns}, start, limit=200) for ns in namespaces))
         return [line for result in results for line in result]
@@ -185,26 +193,260 @@ class Observer:
         priority = {"oom_killed": 0, "image_pull_backoff": 1, "crash_loop": 2, "not_ready": 3, "error_rate_high": 4}
         return sorted(ready, key=lambda item: (priority.get(item.signal.rule_id, 5), item.target)), successful
 
+    async def scan_remote_app(
+        self, app: AppView
+    ) -> tuple[list[Detection], set[str], set[tuple[str, str]], Metrics, Pods]:
+        tid = validate_safe_id(app.tenant_id, "tenant_id")
+        aname = validate_safe_id(app.name, "app")
+        stamp = now().timestamp()
+        rules = self.config.env_rules.get(app.env_type, [])
+
+        m_queries = {
+            "up": render_query('autoheal_target_up{tenant_id="{tenant_id}",app="{app}"}', tid, aname),
+            "cpu_pct": render_query('100 * autoheal_target_cpu_ratio{tenant_id="{tenant_id}",app="{app}"}', tid, aname),
+            "mem_pct": render_query(
+                '100 * autoheal_target_memory_bytes{tenant_id="{tenant_id}",app="{app}"} / '
+                '(autoheal_target_memory_limit_bytes{tenant_id="{tenant_id}",app="{app}"} > 0)',
+                tid, aname,
+            ),
+            "restarts_1h": render_query('increase(autoheal_target_restarts_total{tenant_id="{tenant_id}",app="{app}"}[1h])', tid, aname),
+            "error_rate_per_min": render_query(
+                '60 * sum(rate(http_requests_total{tenant_id="{tenant_id}",app="{app}",status=~"5.."}[1m]))',
+                tid, aname,
+            ),
+        }
+        prom_calls = {name: self.provider.prom(q) for name, q in m_queries.items()}
+        for rule in rules:
+            if rule.query:
+                prom_calls[f"rule:{rule.id}"] = self.provider.prom(render_query(rule.query, tid, aname))
+            if rule.log_query and hasattr(self.provider, "loki_instant"):
+                prom_calls[f"logrule:{rule.id}"] = self.provider.loki_instant(render_query(rule.log_query, tid, aname))
+
+        logs_call = self.provider.logs({"tenant_id": tid, "app": aname}, stamp - self.config.log_window, limit=200)
+        keys = list(prom_calls.keys()) + ["logs"]
+        vals = await asyncio.gather(*prom_calls.values(), logs_call, return_exceptions=True)
+        res = dict(zip(keys, vals, strict=True))
+
+        def _scalar(name: str) -> float | None:
+            val = res.get(name)
+            if isinstance(val, Exception) or not val:
+                return None
+            return max(s.value for s in val)
+
+        up_val = _scalar("up")
+        pods = Pods(ready=1 if (up_val or 0) >= 1 else 0, total=1 if up_val is not None else 0)
+        metrics = Metrics(
+            cpu_pct=round(v, 2) if (v := _scalar("cpu_pct")) is not None else None,
+            mem_pct=round(v, 2) if (v := _scalar("mem_pct")) is not None else None,
+            restarts_1h=round(_scalar("restarts_1h") or 0),
+            error_rate_per_min=round(v, 2) if (v := _scalar("error_rate_per_min")) is not None else None,
+        )
+
+        active: set[tuple[str, str]] = set()
+        ready: list[Detection] = []
+        successful: set[str] = set()
+
+        for rule in rules:
+            p_res = res.get(f"rule:{rule.id}")
+            l_res = res.get(f"logrule:{rule.id}")
+            fired = False
+            signal_val: float | None = None
+            rule_ok = False
+            if rule.query and p_res is not None and not isinstance(p_res, Exception):
+                rule_ok = True
+                if p_res:
+                    fired = True
+                    signal_val = max(s.value for s in p_res)
+            if rule.log_query and l_res is not None and not isinstance(l_res, Exception):
+                rule_ok = True
+                if float(l_res) >= 5.0:
+                    fired = True
+                    signal_val = float(l_res)
+            if not rule_ok:
+                continue
+            successful.add(rule.id)
+            key = (app.id, rule.id)
+            if fired:
+                active.add(key)
+                first = self.first_seen.setdefault(key, stamp)
+                if stamp - first >= rule.for_seconds:
+                    det = Detection(
+                        target=app.id,
+                        signal=Signal(type="metric_threshold", rule_id=rule.id, matched=rule.matched),
+                        severity=rule.severity,
+                    )
+                    if signal_val is not None:
+                        det.evidence.metrics["signal_value"] = round(signal_val, 3)
+                    ready.append(det)
+
+        successful.add("connector_offline")
+        if app.connector.last_seen and (stamp - app.connector.last_seen.timestamp()) > 60:
+            key = (app.id, "connector_offline")
+            active.add(key)
+            self.first_seen.setdefault(key, stamp)
+            ready.append(
+                Detection(
+                    target=app.id,
+                    signal=Signal(
+                        type="metric_threshold",
+                        rule_id="connector_offline",
+                        matched="No connector heartbeat received for over 60 seconds",
+                    ),
+                    severity="WARNING",
+                )
+            )
+
+        logs = res["logs"]
+        if not isinstance(logs, Exception):
+            successful.add("log_pattern")
+            matched_line = next((line for line in logs if self.matching_log(line.text)), None)
+            if matched_line and not any(t == app.id and r != "log_pattern" for t, r in active):
+                pattern, sev = self.matching_log(matched_line.text)
+                key = (app.id, "log_pattern")
+                active.add(key)
+                first = self.first_seen.setdefault(key, stamp)
+                if stamp - first >= self.config.log_for:
+                    ready.append(
+                        Detection(
+                            target=app.id,
+                            signal=Signal(
+                                type="log_pattern",
+                                rule_id="log_pattern",
+                                matched=f"Recent log pattern: {pattern}",
+                            ),
+                            severity=sev,
+                            evidence=Evidence(matched_pattern=pattern),
+                        )
+                    )
+        else:
+            logs = []
+
+        # Prune cleared first_seen entries for this app
+        for key in list(self.first_seen):
+            if key[0] == app.id and key not in active and key[1] in successful:
+                self.first_seen.pop(key, None)
+
+        for item in ready:
+            item.evidence.metrics.update(metrics.model_dump())
+            item.evidence.logs = redact_logs([line.text for line in logs])
+            if item.evidence.matched_pattern is None and logs:
+                item.evidence.matched_pattern = next(
+                    (found[0] for line in logs if (found := self.matching_log(line.text))), None
+                )
+
+        priority = {
+            "oom_killed": 0,
+            "crash_loop": 1,
+            "target_down": 2,
+            "error_rate_high": 3,
+            "high_memory": 4,
+            "high_cpu": 5,
+            "log_pattern": 6,
+            "connector_offline": 7,
+        }
+        return sorted(ready, key=lambda item: priority.get(item.signal.rule_id, 8)), successful, active, metrics, pods
+
     async def still_fires(self, incident: Incident, inventory: Inventory) -> bool:
-        rule = next((item for item in self.config.rules if item.id == incident.signal.rule_id), None)
+        if incident.env_type != "kubernetes":
+            return await self.still_fires_remote(incident)
+        workload = incident.kubernetes_key
+        rule = next((item for item in self.config.env_rules.get("kubernetes", []) if item.id == incident.signal.rule_id), None)
         if rule is None:
-            lines = await self.provider.logs({"namespace": incident.namespace}, now().timestamp() - self.config.log_window)
-            return any(self.provider.match_log(inventory, line) == incident.target and self.matching_log(line.text) for line in lines)
+            lines = await self.provider.logs({"namespace": incident.kubernetes_target().namespace}, now().timestamp() - self.config.log_window)
+            return any(self.provider.match_log(inventory, line) == workload and self.matching_log(line.text) for line in lines)
         result = await self.provider.prom(self.rule_query(rule)) if rule.query else []
-        return any(item.target == incident.target for item in self.candidates(rule, result, inventory))
+        return any(item.target == workload for item in self.candidates(rule, result, inventory))
+
+    async def still_fires_remote(self, incident: Incident) -> bool:
+        tid = validate_safe_id(incident.tenant_id, "tenant_id")
+        aname = validate_safe_id(incident.app, "app")
+        rules = self.config.env_rules.get(incident.env_type, [])
+        rule = next((item for item in rules if item.id == incident.signal.rule_id), None)
+        if rule is None:
+            lines = await self.provider.logs({"tenant_id": tid, "app": aname}, now().timestamp() - self.config.log_window)
+            return any(self.matching_log(line.text) for line in lines)
+        if rule.query and await self.provider.prom(render_query(rule.query, tid, aname)):
+            return True
+        if rule.log_query and hasattr(self.provider, "loki_instant"):
+            if await self.provider.loki_instant(render_query(rule.log_query, tid, aname)) >= 5.0:
+                return True
+        return False
+
+    async def verify_remote(self, incident: Incident, before: Snapshot, base: float, remediator) -> Verification:
+        tid = validate_safe_id(incident.tenant_id, "tenant_id")
+        aname = validate_safe_id(incident.app, "app")
+        live_res, logs_res, app_up_res = await asyncio.gather(
+            remediator.snapshot(incident),
+            self.provider.logs({"tenant_id": tid, "app": aname}, base, limit=200),
+            self.provider.prom(render_query('up{tenant_id="{tenant_id}",app="{app}",job="app-metrics"}', tid, aname)),
+            return_exceptions=True,
+        )
+        checks: list[Check] = []
+        if isinstance(live_res, Exception):
+            checks.append(Check(name="target_up", passed=False, detail="Target metrics unavailable from Prometheus."))
+            checks.append(Check(name="new_restarts", passed=False, detail="Could not read restart counters."))
+        else:
+            checks.append(
+                Check(
+                    name="target_up",
+                    passed=live_res.available >= 1,
+                    detail=f"autoheal_target_up={live_res.available}",
+                )
+            )
+            before_restarts = before.restarts.get("app", 0)
+            after_restarts = live_res.restarts.get("app", 0)
+            # In-place restart/start increments restart counter once for the remediation itself.
+            allowed_bump = 1 if incident.executed_action in {"restart_service", "increase_memory_limit"} else 0
+            extra = max(0, after_restarts - (before_restarts + allowed_bump))
+            checks.append(Check(name="new_restarts", passed=extra == 0, detail=f"{extra} unexpected restarts after heal."))
+
+        try:
+            fires = await self.still_fires_remote(incident)
+            checks.append(
+                Check(
+                    name="original_rule",
+                    passed=not fires,
+                    detail="The original rule still matches." if fires else "The original rule has cleared.",
+                )
+            )
+        except Exception:
+            checks.append(Check(name="original_rule", passed=False, detail="The original rule could not be re-evaluated."))
+
+        if isinstance(logs_res, Exception):
+            checks.append(Check(name="error_logs", passed=False, detail="Could not verify post-heal logs."))
+        else:
+            errors = sum(1 for line in logs_res if self.matching_log(line.text))
+            checks.append(Check(name="error_logs", passed=errors == 0, detail=f"{errors} new error patterns in logs."))
+
+        if not isinstance(app_up_res, Exception) and app_up_res:
+            healthy = max(s.value for s in app_up_res) >= 1
+            checks.append(Check(name="app_health", passed=healthy, detail="App /metrics endpoint is reachable." if healthy else "App /metrics endpoint down."))
+
+        return Verification(
+            status="passed" if all(c.passed for c in checks) else "failed",
+            attempt=incident.action_attempts,
+            checked_at=now(),
+            checks=checks,
+        )
 
     async def evidence_for(self, incident: Incident):
         start = now().timestamp() - self.config.log_window
-        selector = {"namespace": incident.namespace}
-        if incident.pod:
-            selector["pod"] = incident.pod
+        if incident.env_type != "kubernetes":
+            selector = {
+                "tenant_id": validate_safe_id(incident.tenant_id, "tenant_id"),
+                "app": validate_safe_id(incident.app, "app"),
+            }
+        else:
+            selector = {"namespace": incident.kubernetes_target().namespace}
+            if incident.pod:
+                selector["pod"] = incident.pod
         try:
             logs = await self.provider.logs(selector, start)
         except Exception as exc:
             logger.warning("Incident log fetch failed (%s)", type(exc).__name__)
             return
-        if not incident.pod:
-            logs = [line for line in logs if self.provider.match_log(self.inventory, line) == incident.target]
+        if incident.env_type == "kubernetes" and not incident.pod:
+            logs = [line for line in logs if self.provider.match_log(self.inventory, line) == incident.kubernetes_key]
         if logs:
             incident.evidence.logs = redact_logs([line.text for line in logs])
             incident.evidence.matched_pattern = next((found[0] for line in logs if (found := self.matching_log(line.text))), None)

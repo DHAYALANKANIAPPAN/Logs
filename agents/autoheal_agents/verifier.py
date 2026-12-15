@@ -5,20 +5,26 @@ from backend.app.providers.base import Snapshot
 from backend.app.schemas import Check, Incident, Verification, now
 
 
-async def verify(observer: Observer, incident: Incident, before: Snapshot) -> Verification:
+async def verify(observer: Observer, incident: Incident, before: Snapshot, remediator=None) -> Verification:
     base = incident.healed_at.timestamp() if incident.healed_at else now().timestamp()
-    provider = observer.provider
+    provider = remediator or observer.provider
+    if incident.env_type != "kubernetes" and hasattr(observer, "verify_remote"):
+        return await observer.verify_remote(incident, before, base, provider)
+
+    workload = incident.kubernetes_key
+    namespace = incident.kubernetes_target().namespace
     results = await asyncio.gather(
-        provider.snapshot(incident), provider.discover(),
-        provider.logs({"namespace": incident.namespace}, base, limit=200),
+        provider.snapshot(incident),
+        observer.provider.discover(),
+        observer.provider.logs({"namespace": namespace}, base, limit=200),
         return_exceptions=True,
     )
     live, inventory, logs = results
     checks = []
-    if isinstance(live, Exception) or isinstance(inventory, Exception) or incident.target not in inventory.apps:
+    if isinstance(live, Exception) or isinstance(inventory, Exception) or workload not in inventory.apps:
         checks.append(Check(name="replicas_available", passed=False, detail="Fresh workload state was unavailable from Kubernetes or Prometheus."))
     else:
-        pods = inventory.apps[incident.target].pods
+        pods = inventory.apps[workload].pods
         ready = live.available == live.desired and pods.ready == pods.total == live.desired
         checks.append(Check(name="replicas_available", passed=ready,
                             detail=f"Kubernetes {live.available}/{live.desired}; Prometheus {pods.ready}/{pods.total}."))

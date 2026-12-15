@@ -4,7 +4,7 @@
  */
 
 export interface paths {
-    "/api/v1/health": {
+    "/health": {
         parameters: {
             query?: never;
             header?: never;
@@ -12,9 +12,79 @@ export interface paths {
             cookie?: never;
         };
         /** Health */
-        get: operations["health_api_v1_health_get"];
+        get: operations["health_health_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tenants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Tenant */
+        post: operations["create_tenant_api_v1_tenants_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tenant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Tenant */
+        get: operations["get_tenant_api_v1_tenant_get"];
+        put?: never;
+        post?: never;
+        /** Delete Tenant */
+        delete: operations["delete_tenant_api_v1_tenant_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Settings */
+        get: operations["get_settings_api_v1_settings_get"];
+        put?: never;
+        /** Update Settings */
+        post: operations["update_settings_api_v1_settings_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/autoheal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Enable Autoheal */
+        post: operations["enable_autoheal_api_v1_settings_autoheal_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -28,10 +98,46 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Apps */
-        get: operations["apps_api_v1_apps_get"];
+        /** List Apps */
+        get: operations["list_apps_api_v1_apps_get"];
+        put?: never;
+        /** Register App */
+        post: operations["register_app_api_v1_apps_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/apps/{app_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get App */
+        get: operations["get_app_api_v1_apps__app_id__get"];
         put?: never;
         post?: never;
+        /** Delete App */
+        delete: operations["delete_app_api_v1_apps__app_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/apps/{app_id}/rotate-token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rotate Token */
+        post: operations["rotate_token_api_v1_apps__app_id__rotate_token_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -106,15 +212,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/simulate/scenarios": {
+    "/agent/v1/heartbeat": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Scenarios */
-        get: operations["scenarios_api_v1_simulate_scenarios_get"];
+        get?: never;
+        put?: never;
+        /** Agent Heartbeat */
+        post: operations["agent_heartbeat_agent_v1_heartbeat_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/v1/actions/next": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Agent Next Actions */
+        get: operations["agent_next_actions_agent_v1_actions_next_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -123,7 +246,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/simulate": {
+    "/agent/v1/actions/{action_id}/result": {
         parameters: {
             query?: never;
             header?: never;
@@ -132,15 +255,15 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Simulate */
-        post: operations["simulate_api_v1_simulate_post"];
+        /** Agent Action Result */
+        post: operations["agent_action_result_agent_v1_actions__action_id__result_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/simulate/reset": {
+    "/ingest/v1/loki/push": {
         parameters: {
             query?: never;
             header?: never;
@@ -149,33 +272,15 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Reset */
-        post: operations["reset_api_v1_simulate_reset_post"];
+        /** Ingest Loki */
+        post: operations["ingest_loki_ingest_v1_loki_push_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/settings": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Settings */
-        get: operations["get_settings_api_v1_settings_get"];
-        put?: never;
-        /** Settings */
-        post: operations["settings_api_v1_settings_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/settings/autoheal": {
+    "/ingest/v1/prom/write": {
         parameters: {
             query?: never;
             header?: never;
@@ -184,8 +289,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Enable Autoheal */
-        post: operations["enable_autoheal_api_v1_settings_autoheal_post"];
+        /** Ingest Prom */
+        post: operations["ingest_prom_ingest_v1_prom_write_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -216,41 +321,129 @@ export interface components {
             /** Memory Limit */
             memory_limit?: string | null;
         };
-        /** App */
-        App: {
+        /** AgentActionMessage */
+        AgentActionMessage: {
             /** Id */
             id: string;
-            /** Name */
-            name: string;
-            /** Namespace */
-            namespace: string;
+            /** Incident Id */
+            incident_id: string;
             /**
-             * Kind
-             * @default Deployment
+             * Action Type
              * @enum {string}
              */
-            kind: "Deployment" | "StatefulSet" | "DaemonSet" | "Unknown";
+            action_type: "restart_service" | "scale_up" | "rollback" | "increase_memory_limit" | "escalate_to_dev";
             /**
-             * Platform
-             * @default k8s
-             * @constant
+             * Env Type
+             * @enum {string}
              */
-            platform: "k8s";
+            env_type: "docker" | "vm";
+            /** Target */
+            target: {
+                [key: string]: unknown;
+            };
+            /** Params */
+            params?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+        };
+        /** AgentActionResult */
+        AgentActionResult: {
             /**
              * Status
-             * @default healthy
              * @enum {string}
              */
-            status: "healthy" | "degraded" | "critical" | "healing";
+            status: "ok" | "failed" | "rejected";
             /**
-             * Read Only
-             * @default false
+             * Detail
+             * @default
              */
-            read_only: boolean;
-            pods: components["schemas"]["Pods"];
+            detail: string;
+            /** Before */
+            before?: {
+                [key: string]: unknown;
+            };
+            /** After */
+            after?: {
+                [key: string]: unknown;
+            };
+        };
+        /** AgentHeartbeat */
+        AgentHeartbeat: {
+            /** Version */
+            version: string;
+            /** Host */
+            host: string;
+            /**
+             * Env Type
+             * @enum {string}
+             */
+            env_type: "docker" | "vm";
+            /** Targets */
+            targets?: string[];
+            /** Capabilities */
+            capabilities?: ("restart_service" | "scale_up" | "rollback" | "increase_memory_limit" | "escalate_to_dev")[];
+        };
+        /** AppRegister */
+        AppRegister: {
+            /** Name */
+            name: string;
+            /**
+             * Env Type
+             * @enum {string}
+             */
+            env_type: "kubernetes" | "docker" | "vm";
+            /** Target */
+            target: {
+                [key: string]: unknown;
+            };
+            metrics?: components["schemas"]["MetricsTarget"] | null;
+        };
+        /** AppRegistered */
+        AppRegistered: {
+            app: components["schemas"]["AppView"];
+            onboarding: components["schemas"]["OnboardingBundle"];
+        };
+        /** AppView */
+        AppView: {
+            /** Id */
+            id: string;
+            /** Tenant Id */
+            tenant_id: string;
+            /** Name */
+            name: string;
+            /**
+             * Env Type
+             * @enum {string}
+             */
+            env_type: "kubernetes" | "docker" | "vm";
+            /** Target */
+            target: {
+                [key: string]: unknown;
+            };
+            metrics_config?: components["schemas"]["MetricsTarget"] | null;
+            /**
+             * Status
+             * @default pending_telemetry
+             * @enum {string}
+             */
+            status: "pending_telemetry" | "connected" | "healthy" | "degraded" | "critical" | "healing" | "connector_offline";
+            connector?: components["schemas"]["ConnectorStatus"];
+            pods?: components["schemas"]["Pods"];
             metrics?: components["schemas"]["Metrics"];
             /** Last Incident Id */
             last_incident_id?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Last Telemetry At */
+            last_telemetry_at?: string | null;
         };
         /** Check */
         Check: {
@@ -260,6 +453,25 @@ export interface components {
             passed: boolean;
             /** Detail */
             detail: string;
+        };
+        /** ConnectorStatus */
+        ConnectorStatus: {
+            /** Last Seen */
+            last_seen?: string | null;
+            /** Version */
+            version?: string | null;
+            /** Host */
+            host?: string | null;
+            /**
+             * Logs Flowing
+             * @default false
+             */
+            logs_flowing: boolean;
+            /**
+             * Metrics Flowing
+             * @default false
+             */
+            metrics_flowing: boolean;
         };
         /** Diagnosis */
         Diagnosis: {
@@ -372,9 +584,45 @@ export interface components {
         Incident: {
             /** Id */
             id?: string;
+            /**
+             * Tenant Id
+             * @default default
+             */
+            tenant_id: string;
+            /**
+             * App Id
+             * @default
+             */
+            app_id: string;
+            /**
+             * Env Type
+             * @default kubernetes
+             * @enum {string}
+             */
+            env_type: "kubernetes" | "docker" | "vm";
+            /** Target */
+            target?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Executor
+             * @default k8s
+             * @enum {string}
+             */
+            executor: "k8s" | "agent:docker" | "agent:systemd";
+            /** Supported Actions */
+            supported_actions?: ("restart_service" | "scale_up" | "rollback" | "increase_memory_limit" | "escalate_to_dev")[];
+            /**
+             * Recurrence
+             * @default 0
+             */
+            recurrence: number;
             /** App */
             app: string;
-            /** Namespace */
+            /**
+             * Namespace
+             * @default default
+             */
             namespace: string;
             /**
              * Kind
@@ -491,12 +739,47 @@ export interface components {
             /** Error Rate Per Min */
             error_rate_per_min?: number | null;
         };
+        /** MetricsTarget */
+        MetricsTarget: {
+            /** Scrape Target */
+            scrape_target: string;
+            /**
+             * Path
+             * @default /metrics
+             */
+            path: string;
+        };
         /** ModelAttempt */
         ModelAttempt: {
             /** Model */
             model: string;
             /** Error */
             error?: string | null;
+        };
+        /** OnboardingBundle */
+        OnboardingBundle: {
+            /**
+             * Token Shown Once
+             * @default true
+             */
+            token_shown_once: boolean;
+            /** Summary */
+            summary: string;
+            /** Command */
+            command: string;
+            /** Files */
+            files: components["schemas"]["OnboardingFile"][];
+            /** Notes */
+            notes?: string[];
+        };
+        /** OnboardingFile */
+        OnboardingFile: {
+            /** Path */
+            path: string;
+            /** Language */
+            language: string;
+            /** Content */
+            content: string;
         };
         /** Pods */
         Pods: {
@@ -522,29 +805,6 @@ export interface components {
             /** Current Image */
             current_image?: string | null;
         };
-        /** ScenarioView */
-        ScenarioView: {
-            /** Id */
-            id: string;
-            /** Label */
-            label: string;
-            /** Description */
-            description: string;
-            /** Target */
-            target: string;
-            /** Expected Detection */
-            expected_detection: string;
-            /**
-             * Expected Action
-             * @enum {string}
-             */
-            expected_action: "restart_service" | "scale_up" | "rollback" | "increase_memory_limit" | "escalate_to_dev";
-            /**
-             * Active
-             * @default false
-             */
-            active: boolean;
-        };
         /** Settings */
         Settings: {
             /**
@@ -567,6 +827,8 @@ export interface components {
              * @default true
              */
             llm_enabled: boolean;
+            /** Webhook Url */
+            webhook_url?: string | null;
         };
         /** SettingsPatch */
         SettingsPatch: {
@@ -578,6 +840,8 @@ export interface components {
             require_approval?: boolean | null;
             /** Llm Enabled */
             llm_enabled?: boolean | null;
+            /** Webhook Url */
+            webhook_url?: string | null;
         };
         /** Signal */
         Signal: {
@@ -590,13 +854,6 @@ export interface components {
             rule_id: string;
             /** Matched */
             matched: string;
-        };
-        /** Simulate */
-        Simulate: {
-            /** Scenario */
-            scenario: string;
-            /** Target App */
-            target_app: string;
         };
         /** Stats */
         Stats: {
@@ -639,6 +896,30 @@ export interface components {
             /** Stage */
             stage?: string | null;
         };
+        /** TenantCreate */
+        TenantCreate: {
+            /** Name */
+            name: string;
+        };
+        /** TenantCreated */
+        TenantCreated: {
+            tenant: components["schemas"]["TenantView"];
+            /** Admin Token */
+            admin_token: string;
+        };
+        /** TenantView */
+        TenantView: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            settings: components["schemas"]["Settings"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -675,7 +956,7 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    health_api_v1_health_get: {
+    health_health_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -695,7 +976,40 @@ export interface operations {
             };
         };
     };
-    apps_api_v1_apps_get: {
+    create_tenant_api_v1_tenants_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TenantCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantCreated"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_tenant_api_v1_tenant_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -710,7 +1024,259 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["App"][];
+                    "application/json": components["schemas"]["TenantView"];
+                };
+            };
+        };
+    };
+    delete_tenant_api_v1_tenant_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ack"];
+                };
+            };
+        };
+    };
+    get_settings_api_v1_settings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Settings"];
+                };
+            };
+        };
+    };
+    update_settings_api_v1_settings_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettingsPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Settings"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    enable_autoheal_api_v1_settings_autoheal_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnableAutoheal"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Settings"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_apps_api_v1_apps_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppView"][];
+                };
+            };
+        };
+    };
+    register_app_api_v1_apps_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppRegister"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppRegistered"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_app_api_v1_apps__app_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                app_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_app_api_v1_apps__app_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                app_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ack"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rotate_token_api_v1_apps__app_id__rotate_token_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                app_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppRegistered"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -829,27 +1395,7 @@ export interface operations {
             };
         };
     };
-    scenarios_api_v1_simulate_scenarios_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ScenarioView"][];
-                };
-            };
-        };
-    };
-    simulate_api_v1_simulate_post: {
+    agent_heartbeat_agent_v1_heartbeat_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -858,12 +1404,12 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Simulate"];
+                "application/json": components["schemas"]["AgentHeartbeat"];
             };
         };
         responses: {
             /** @description Successful Response */
-            202: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -882,14 +1428,51 @@ export interface operations {
             };
         };
     };
-    reset_api_v1_simulate_reset_post: {
+    agent_next_actions_agent_v1_actions_next_get: {
         parameters: {
-            query?: never;
+            query?: {
+                wait?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentActionMessage"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    agent_action_result_agent_v1_actions__action_id__result_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                action_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentActionResult"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -900,9 +1483,18 @@ export interface operations {
                     "application/json": components["schemas"]["Ack"];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
-    get_settings_api_v1_settings_get: {
+    ingest_loki_ingest_v1_loki_push_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -917,23 +1509,19 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Settings"];
+                    "application/json": unknown;
                 };
             };
         };
     };
-    settings_api_v1_settings_post: {
+    ingest_prom_ingest_v1_prom_write_post: {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SettingsPatch"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
@@ -941,49 +1529,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Settings"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    enable_autoheal_api_v1_settings_autoheal_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["EnableAutoheal"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Settings"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": unknown;
                 };
             };
         };

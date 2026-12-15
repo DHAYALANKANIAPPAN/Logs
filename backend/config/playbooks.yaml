@@ -4,14 +4,18 @@ crash_loop:
   rollout_window_seconds: 900
   root_cause: 'The container is repeatedly exiting. Evidence: {matched}.'
   recommended_action: Restore the previous revision if the failure follows a rollout.
+target_down:
+  action: restart_service
+  root_cause: 'The target service or container is not running. Evidence: {matched}.'
+  recommended_action: Restart the service or container and verify health.
 image_pull_backoff:
   action: rollback
   root_cause: 'Kubernetes cannot pull the deployed image. Evidence: {matched}.'
   recommended_action: Restore a previous revision with a known image.
 oom_killed:
   action: increase_memory_limit
-  root_cause: 'Kubernetes terminated the container after it exceeded its memory limit. Evidence: {matched}.'
-  recommended_action: Raise the affected container limit within policy.
+  root_cause: 'The workload was terminated after exceeding its memory limit. Evidence: {matched}.'
+  recommended_action: Raise the affected memory limit within policy.
 not_ready:
   action: restart_service
   root_cause: 'Available replicas have stayed below the desired count. Evidence: {matched}.'
@@ -21,14 +25,18 @@ high_cpu:
   root_cause: 'CPU usage has sustained the configured threshold. Evidence: {matched}.'
   recommended_action: Add one replica within policy and recheck CPU.
 high_memory:
-  action: escalate_to_dev
+  action: increase_memory_limit
   root_cause: 'Memory usage has sustained the configured threshold. Evidence: {matched}.'
-  recommended_action: Ask the workload owner to review memory use.
+  recommended_action: Raise the memory limit within policy and verify stability.
 error_rate_high:
   action: escalate_to_dev
-  root_cause: 'The HTTP 5xx share exceeds the configured threshold. Evidence: {matched}.'
-  recommended_action: Ask the workload owner to inspect the failing request paths.
+  root_cause: 'The error rate exceeds the configured threshold. Evidence: {matched}.'
+  recommended_action: Ask the workload owner to inspect the failing request paths and stack traces.
 log_pattern:
   action: escalate_to_dev
   root_cause: 'Recent logs match an error pattern. Evidence: {matched}.'
   recommended_action: Ask the workload owner to inspect the matching logs.
+connector_offline:
+  action: escalate_to_dev
+  root_cause: 'The edge connector has stopped sending heartbeats. Evidence: {matched}.'
+  recommended_action: Check the connector host and restart the connector service.

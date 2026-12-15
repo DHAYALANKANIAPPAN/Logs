@@ -1,14 +1,14 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Autoheal API",
-    "version": "0.1.0"
+    "title": "Autoheal SaaS API",
+    "version": "0.2.0"
   },
   "paths": {
-    "/api/v1/health": {
+    "/health": {
       "get": {
         "summary": "Health",
-        "operationId": "health_api_v1_health_get",
+        "operationId": "health_health_get",
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -23,10 +23,199 @@
         }
       }
     },
+    "/api/v1/tenants": {
+      "post": {
+        "summary": "Create Tenant",
+        "operationId": "create_tenant_api_v1_tenants_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TenantCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantCreated"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tenant": {
+      "get": {
+        "summary": "Get Tenant",
+        "operationId": "get_tenant_api_v1_tenant_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "delete": {
+        "summary": "Delete Tenant",
+        "operationId": "delete_tenant_api_v1_tenant_delete",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ack"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/settings": {
+      "get": {
+        "summary": "Get Settings",
+        "operationId": "get_settings_api_v1_settings_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Settings"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "post": {
+        "summary": "Update Settings",
+        "operationId": "update_settings_api_v1_settings_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingsPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Settings"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/settings/autoheal": {
+      "post": {
+        "summary": "Enable Autoheal",
+        "operationId": "enable_autoheal_api_v1_settings_autoheal_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnableAutoheal"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Settings"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/apps": {
       "get": {
-        "summary": "Apps",
-        "operationId": "apps_api_v1_apps_get",
+        "summary": "List Apps",
+        "operationId": "list_apps_api_v1_apps_get",
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -34,10 +223,186 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/App"
+                    "$ref": "#/components/schemas/AppView"
                   },
                   "type": "array",
-                  "title": "Response Apps Api V1 Apps Get"
+                  "title": "Response List Apps Api V1 Apps Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "post": {
+        "summary": "Register App",
+        "operationId": "register_app_api_v1_apps_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppRegister"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppRegistered"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/apps/{app_id}": {
+      "get": {
+        "summary": "Get App",
+        "operationId": "get_app_api_v1_apps__app_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "app_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "App Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete App",
+        "operationId": "delete_app_api_v1_apps__app_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "app_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "App Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ack"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/apps/{app_id}/rotate-token": {
+      "post": {
+        "summary": "Rotate Token",
+        "operationId": "rotate_token_api_v1_apps__app_id__rotate_token_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "app_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "App Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppRegistered"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -49,6 +414,11 @@
       "get": {
         "summary": "Incidents",
         "operationId": "incidents_api_v1_incidents_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "parameters": [
           {
             "name": "status",
@@ -127,6 +497,11 @@
       "get": {
         "summary": "Incident",
         "operationId": "incident_api_v1_incidents__incident_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "parameters": [
           {
             "name": "incident_id",
@@ -166,6 +541,11 @@
       "post": {
         "summary": "Approve",
         "operationId": "approve_api_v1_incidents__incident_id__approve_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "parameters": [
           {
             "name": "incident_id",
@@ -216,24 +596,101 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
       }
     },
-    "/api/v1/simulate/scenarios": {
-      "get": {
-        "summary": "Scenarios",
-        "operationId": "scenarios_api_v1_simulate_scenarios_get",
+    "/agent/v1/heartbeat": {
+      "post": {
+        "summary": "Agent Heartbeat",
+        "operationId": "agent_heartbeat_agent_v1_heartbeat_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentHeartbeat"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/ScenarioView"
-                  },
+                  "$ref": "#/components/schemas/Ack"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/agent/v1/actions/next": {
+      "get": {
+        "summary": "Agent Next Actions",
+        "operationId": "agent_next_actions_agent_v1_actions_next_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "wait",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 25,
+              "minimum": 0,
+              "default": 20,
+              "title": "Wait"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
                   "type": "array",
-                  "title": "Response Scenarios Api V1 Simulate Scenarios Get"
+                  "items": {
+                    "$ref": "#/components/schemas/AgentActionMessage"
+                  },
+                  "title": "Response Agent Next Actions Agent V1 Actions Next Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -241,22 +698,38 @@
         }
       }
     },
-    "/api/v1/simulate": {
+    "/agent/v1/actions/{action_id}/result": {
       "post": {
-        "summary": "Simulate",
-        "operationId": "simulate_api_v1_simulate_post",
+        "summary": "Agent Action Result",
+        "operationId": "agent_action_result_agent_v1_actions__action_id__result_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "action_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Action Id"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Simulate"
+                "$ref": "#/components/schemas/AgentActionResult"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
-          "202": {
+          "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
@@ -279,114 +752,46 @@
         }
       }
     },
-    "/api/v1/simulate/reset": {
+    "/ingest/v1/loki/push": {
       "post": {
-        "summary": "Reset",
-        "operationId": "reset_api_v1_simulate_reset_post",
+        "summary": "Ingest Loki",
+        "operationId": "ingest_loki_ingest_v1_loki_push_post",
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Ack"
-                }
+                "schema": {}
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
       }
     },
-    "/api/v1/settings": {
-      "get": {
-        "summary": "Get Settings",
-        "operationId": "get_settings_api_v1_settings_get",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Settings"
-                }
-              }
-            }
-          }
-        }
-      },
+    "/ingest/v1/prom/write": {
       "post": {
-        "summary": "Settings",
-        "operationId": "settings_api_v1_settings_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SettingsPatch"
-              }
-            }
-          },
-          "required": true
-        },
+        "summary": "Ingest Prom",
+        "operationId": "ingest_prom_ingest_v1_prom_write_post",
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Settings"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
+                "schema": {}
               }
             }
           }
-        }
-      }
-    },
-    "/api/v1/settings/autoheal": {
-      "post": {
-        "summary": "Enable Autoheal",
-        "operationId": "enable_autoheal_api_v1_settings_autoheal_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/EnableAutoheal"
-              }
-            }
-          },
-          "required": true
         },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Settings"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
+        "security": [
+          {
+            "HTTPBearer": []
           }
-        }
+        ]
       }
     }
   },
@@ -439,52 +844,264 @@
         "type": "object",
         "title": "ActionParams"
       },
-      "App": {
+      "AgentActionMessage": {
         "properties": {
           "id": {
             "type": "string",
             "title": "Id"
           },
+          "incident_id": {
+            "type": "string",
+            "title": "Incident Id"
+          },
+          "action_type": {
+            "type": "string",
+            "enum": [
+              "restart_service",
+              "scale_up",
+              "rollback",
+              "increase_memory_limit",
+              "escalate_to_dev"
+            ],
+            "title": "Action Type"
+          },
+          "env_type": {
+            "type": "string",
+            "enum": [
+              "docker",
+              "vm"
+            ],
+            "title": "Env Type"
+          },
+          "target": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Target"
+          },
+          "params": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Params"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "incident_id",
+          "action_type",
+          "env_type",
+          "target",
+          "expires_at"
+        ],
+        "title": "AgentActionMessage"
+      },
+      "AgentActionResult": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "failed",
+              "rejected"
+            ],
+            "title": "Status"
+          },
+          "detail": {
+            "type": "string",
+            "maxLength": 1000,
+            "title": "Detail",
+            "default": ""
+          },
+          "before": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Before"
+          },
+          "after": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "After"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "AgentActionResult"
+      },
+      "AgentHeartbeat": {
+        "properties": {
+          "version": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Version"
+          },
+          "host": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Host"
+          },
+          "env_type": {
+            "type": "string",
+            "enum": [
+              "docker",
+              "vm"
+            ],
+            "title": "Env Type"
+          },
+          "targets": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Targets"
+          },
+          "capabilities": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "restart_service",
+                "scale_up",
+                "rollback",
+                "increase_memory_limit",
+                "escalate_to_dev"
+              ]
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Capabilities"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "version",
+          "host",
+          "env_type"
+        ],
+        "title": "AgentHeartbeat"
+      },
+      "AppRegister": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 63,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "env_type": {
+            "type": "string",
+            "enum": [
+              "kubernetes",
+              "docker",
+              "vm"
+            ],
+            "title": "Env Type"
+          },
+          "target": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Target"
+          },
+          "metrics": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MetricsTarget"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "env_type",
+          "target"
+        ],
+        "title": "AppRegister"
+      },
+      "AppRegistered": {
+        "properties": {
+          "app": {
+            "$ref": "#/components/schemas/AppView"
+          },
+          "onboarding": {
+            "$ref": "#/components/schemas/OnboardingBundle"
+          }
+        },
+        "type": "object",
+        "required": [
+          "app",
+          "onboarding"
+        ],
+        "title": "AppRegistered"
+      },
+      "AppView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "tenant_id": {
+            "type": "string",
+            "title": "Tenant Id"
+          },
           "name": {
             "type": "string",
             "title": "Name"
           },
-          "namespace": {
-            "type": "string",
-            "title": "Namespace"
-          },
-          "kind": {
+          "env_type": {
             "type": "string",
             "enum": [
-              "Deployment",
-              "StatefulSet",
-              "DaemonSet",
-              "Unknown"
+              "kubernetes",
+              "docker",
+              "vm"
             ],
-            "title": "Kind",
-            "default": "Deployment"
+            "title": "Env Type"
           },
-          "platform": {
-            "type": "string",
-            "const": "k8s",
-            "title": "Platform",
-            "default": "k8s"
+          "target": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Target"
+          },
+          "metrics_config": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MetricsTarget"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "status": {
             "type": "string",
             "enum": [
+              "pending_telemetry",
+              "connected",
               "healthy",
               "degraded",
               "critical",
-              "healing"
+              "healing",
+              "connector_offline"
             ],
             "title": "Status",
-            "default": "healthy"
+            "default": "pending_telemetry"
           },
-          "read_only": {
-            "type": "boolean",
-            "title": "Read Only",
-            "default": false
+          "connector": {
+            "$ref": "#/components/schemas/ConnectorStatus"
           },
           "pods": {
             "$ref": "#/components/schemas/Pods"
@@ -502,16 +1119,35 @@
               }
             ],
             "title": "Last Incident Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "last_telemetry_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Telemetry At"
           }
         },
         "type": "object",
         "required": [
           "id",
+          "tenant_id",
           "name",
-          "namespace",
-          "pods"
+          "env_type",
+          "target",
+          "created_at"
         ],
-        "title": "App"
+        "title": "AppView"
       },
       "Check": {
         "properties": {
@@ -535,6 +1171,56 @@
           "detail"
         ],
         "title": "Check"
+      },
+      "ConnectorStatus": {
+        "properties": {
+          "last_seen": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Seen"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          },
+          "host": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Host"
+          },
+          "logs_flowing": {
+            "type": "boolean",
+            "title": "Logs Flowing",
+            "default": false
+          },
+          "metrics_flowing": {
+            "type": "boolean",
+            "title": "Metrics Flowing",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "ConnectorStatus"
       },
       "Diagnosis": {
         "properties": {
@@ -828,13 +1514,68 @@
             "type": "string",
             "title": "Id"
           },
+          "tenant_id": {
+            "type": "string",
+            "title": "Tenant Id",
+            "default": "default"
+          },
+          "app_id": {
+            "type": "string",
+            "title": "App Id",
+            "default": ""
+          },
+          "env_type": {
+            "type": "string",
+            "enum": [
+              "kubernetes",
+              "docker",
+              "vm"
+            ],
+            "title": "Env Type",
+            "default": "kubernetes"
+          },
+          "target": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Target"
+          },
+          "executor": {
+            "type": "string",
+            "enum": [
+              "k8s",
+              "agent:docker",
+              "agent:systemd"
+            ],
+            "title": "Executor",
+            "default": "k8s"
+          },
+          "supported_actions": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "restart_service",
+                "scale_up",
+                "rollback",
+                "increase_memory_limit",
+                "escalate_to_dev"
+              ]
+            },
+            "type": "array",
+            "title": "Supported Actions"
+          },
+          "recurrence": {
+            "type": "integer",
+            "title": "Recurrence",
+            "default": 0
+          },
           "app": {
             "type": "string",
             "title": "App"
           },
           "namespace": {
             "type": "string",
-            "title": "Namespace"
+            "title": "Namespace",
+            "default": "default"
           },
           "kind": {
             "type": "string",
@@ -1041,7 +1782,6 @@
         "type": "object",
         "required": [
           "app",
-          "namespace",
           "severity",
           "signal"
         ],
@@ -1211,6 +1951,25 @@
         "type": "object",
         "title": "Metrics"
       },
+      "MetricsTarget": {
+        "properties": {
+          "scrape_target": {
+            "type": "string",
+            "title": "Scrape Target"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path",
+            "default": "/metrics"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "scrape_target"
+        ],
+        "title": "MetricsTarget"
+      },
       "ModelAttempt": {
         "properties": {
           "model": {
@@ -1234,6 +1993,67 @@
           "model"
         ],
         "title": "ModelAttempt"
+      },
+      "OnboardingBundle": {
+        "properties": {
+          "token_shown_once": {
+            "type": "boolean",
+            "title": "Token Shown Once",
+            "default": true
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "command": {
+            "type": "string",
+            "title": "Command"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/OnboardingFile"
+            },
+            "type": "array",
+            "title": "Files"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "summary",
+          "command",
+          "files"
+        ],
+        "title": "OnboardingBundle"
+      },
+      "OnboardingFile": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "language": {
+            "type": "string",
+            "title": "Language"
+          },
+          "content": {
+            "type": "string",
+            "title": "Content"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "language",
+          "content"
+        ],
+        "title": "OnboardingFile"
       },
       "Pods": {
         "properties": {
@@ -1291,56 +2111,6 @@
         ],
         "title": "Rollout"
       },
-      "ScenarioView": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "title": "Id"
-          },
-          "label": {
-            "type": "string",
-            "title": "Label"
-          },
-          "description": {
-            "type": "string",
-            "title": "Description"
-          },
-          "target": {
-            "type": "string",
-            "title": "Target"
-          },
-          "expected_detection": {
-            "type": "string",
-            "title": "Expected Detection"
-          },
-          "expected_action": {
-            "type": "string",
-            "enum": [
-              "restart_service",
-              "scale_up",
-              "rollback",
-              "increase_memory_limit",
-              "escalate_to_dev"
-            ],
-            "title": "Expected Action"
-          },
-          "active": {
-            "type": "boolean",
-            "title": "Active",
-            "default": false
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "label",
-          "description",
-          "target",
-          "expected_detection",
-          "expected_action"
-        ],
-        "title": "ScenarioView"
-      },
       "Settings": {
         "properties": {
           "autoheal_enabled": {
@@ -1362,6 +2132,17 @@
             "type": "boolean",
             "title": "Llm Enabled",
             "default": true
+          },
+          "webhook_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Webhook Url"
           }
         },
         "additionalProperties": false,
@@ -1413,6 +2194,18 @@
               }
             ],
             "title": "Llm Enabled"
+          },
+          "webhook_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Webhook Url"
           }
         },
         "additionalProperties": false,
@@ -1445,29 +2238,6 @@
           "matched"
         ],
         "title": "Signal"
-      },
-      "Simulate": {
-        "properties": {
-          "scenario": {
-            "type": "string",
-            "maxLength": 60,
-            "minLength": 1,
-            "title": "Scenario"
-          },
-          "target_app": {
-            "type": "string",
-            "maxLength": 190,
-            "minLength": 1,
-            "title": "Target App"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "scenario",
-          "target_app"
-        ],
-        "title": "Simulate"
       },
       "Stats": {
         "properties": {
@@ -1563,6 +2333,67 @@
         ],
         "title": "Step"
       },
+      "TenantCreate": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 63,
+            "minLength": 1,
+            "title": "Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "TenantCreate"
+      },
+      "TenantCreated": {
+        "properties": {
+          "tenant": {
+            "$ref": "#/components/schemas/TenantView"
+          },
+          "admin_token": {
+            "type": "string",
+            "title": "Admin Token"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tenant",
+          "admin_token"
+        ],
+        "title": "TenantCreated"
+      },
+      "TenantView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/Settings"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "settings",
+          "created_at"
+        ],
+        "title": "TenantView"
+      },
       "ValidationError": {
         "properties": {
           "loc": {
@@ -1635,6 +2466,12 @@
         },
         "type": "object",
         "title": "Verification"
+      }
+    },
+    "securitySchemes": {
+      "HTTPBearer": {
+        "type": "http",
+        "scheme": "bearer"
       }
     }
   }

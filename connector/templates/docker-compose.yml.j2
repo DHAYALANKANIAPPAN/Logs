@@ -1,0 +1,62 @@
+services:
+  autoheal-agent:
+    image: autoheal/agent:dev
+    restart: unless-stopped
+{% if use_host_network %}
+    network_mode: host
+    extra_hosts:
+      - "host.docker.internal:127.0.0.1"
+{% else %}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+{% endif %}
+    environment:
+      AUTOHEAL_URL: "{{ public_url }}"
+      AUTOHEAL_TOKEN: "{{ ingest_token }}"
+      AUTOHEAL_ENV_TYPE: "docker"
+      AUTOHEAL_TARGET_CONTAINER: "{{ container_name }}"
+      AUTOHEAL_APP_NAME: "{{ app_name }}"
+      AUTOHEAL_MAX_MEMORY: "1Gi"
+      AUTOHEAL_ALLOWED_ACTIONS: "restart_service,increase_memory_limit"
+      AUTOHEAL_METRICS_PORT: "9877"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+
+  promtail:
+    image: grafana/promtail:2.9.10
+    restart: unless-stopped
+{% if use_host_network %}
+    network_mode: host
+    extra_hosts:
+      - "host.docker.internal:127.0.0.1"
+{% else %}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+{% endif %}
+    command: ["-config.file=/etc/promtail/config.yml"]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - ./promtail-config.yml:/etc/promtail/config.yml:ro
+
+  prom-agent:
+    image: prom/prometheus:v2.55.1
+    restart: unless-stopped
+{% if use_host_network %}
+    network_mode: host
+    extra_hosts:
+      - "host.docker.internal:127.0.0.1"
+      - "autoheal-agent:127.0.0.1"
+{% else %}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+{% endif %}
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--enable-feature=agent"
+      - "--storage.agent.path=/tmp/prometheus-agent"
+      - "--web.listen-address=127.0.0.1:19090"
+    volumes:
+      - ./prometheus-agent.yml:/etc/prometheus/prometheus.yml:ro
+    depends_on:
+      - autoheal-agent

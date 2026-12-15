@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -uo pipefail
 source "$(dirname -- "${BASH_SOURCE[0]}")/../infra/scripts/common.sh"
+grafana="http://127.0.0.1:${AUTOHEAL_GRAFANA_PORT:-3000}"
 failed=0
 check() {
   local name=$1
@@ -34,7 +35,7 @@ grafana_loki() {
   local password
   password=$(kubectl --request-timeout=8s -n monitoring get secret autoheal-grafana -o jsonpath='{.data.admin-password}' | base64 -d)
   [[ -n $password ]] &&
-    get -u "admin:$password" http://127.0.0.1:3000/api/datasources |
+    get -u "admin:$password" "$grafana/api/datasources" |
     jq -e 'any(.[]; .name == "Loki" and .type == "loki")' >/dev/null
 }
 check 'Monitoring pods ready' pods_ready monitoring
@@ -46,6 +47,6 @@ check 'Podinfo logs queryable' podinfo_logs
 check 'Podinfo request metrics' metric 'http_requests_total{namespace="demo"}'
 check 'Deployment replica metrics' metric kube_deployment_spec_replicas
 check 'cAdvisor working-set metrics' metric 'container_memory_working_set_bytes{namespace="demo",container!=""}'
-check 'Grafana health' get -o /dev/null http://127.0.0.1:3000/api/health
+check 'Grafana health' get -o /dev/null "$grafana/api/health"
 check 'Grafana Loki datasource' grafana_loki
 exit "$failed"

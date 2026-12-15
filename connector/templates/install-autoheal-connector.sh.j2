@@ -1,0 +1,186 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ $(id -u) -ne 0 ]]; then
+  echo "Run with sudo: sudo bash install-autoheal-connector.sh" >&2
+  exit 1
+fi
+
+SAAS_URL='{{ public_url }}'
+TOKEN='{{ ingest_token }}'
+TENANT_ID='{{ tenant_id }}'
+APP_NAME='{{ app_name }}'
+UNIT_NAME='{{ unit_name }}'
+HOST_LABEL=$(hostname -s 2>/dev/null || echo 'linux-host')
+CONF_DIR='/etc/autoheal-connector'
+AGENT_DIR='/opt/autoheal-agent'
+ARCH=$(uname -m)
+case "$ARCH" in
+  x86_64) BIN_ARCH='amd64' ;;
+  aarch64|arm64) BIN_ARCH='arm64' ;;
+  *) echo "Unsupported architecture: $ARCH" >&2; exit 1 ;;
+esac
+
+mkdir -p "$CONF_DIR" "$AGENT_DIR" /var/lib/autoheal-promtail /var/lib/autoheal-prometheus
+
+install_promtail() {
+  if command -v promtail >/dev/null 2>&1; then return 0; fi
+  local ver='2.9.10'
+  local tmp
+  tmp=$(mktemp -d)
+  curl -fsSL "https://github.com/grafana/loki/releases/download/v${ver}/promtail-linux-${BIN_ARCH}.zip" -o "$tmp/promtail.zip"
+  python3 -c "import zipfile, sys; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])" "$tmp/promtail.zip" "$tmp"
+  install -m 0755 "$tmp/promtail-linux-${BIN_ARCH}" /usr/local/bin/promtail
+  rm -rf "$tmp"
+}
+
+install_prometheus() {
+  if command -v prometheus >/dev/null 2>&1; then return 0; fi
+  local ver='2.55.1'
+  local tmp
+  tmp=$(mktemp -d)
+  curl -fsSL "https://github.com/prometheus/prometheus/releases/download/v${ver}/prometheus-${ver}.linux-${BIN_ARCH}.tar.gz" -o "$tmp/prom.tar.gz"
+  tar -xzf "$tmp/prom.tar.gz" -C "$tmp"
+  install -m 0755 "$tmp/prometheus-${ver}.linux-${BIN_ARCH}/prometheus" /usr/local/bin/prometheus
+  rm -rf "$tmp"
+}
+
+install_promtail
+install_prometheus
+
+cat > "$CONF_DIR/promtail.yml" <<EOF
+server:
+  http_listen_port: 9081
+  grpc_listen_port: 0
+positions:
+  filename: /var/lib/autoheal-promtail/positions.yaml
+clients:
+  - url: ${SAAS_URL}/ingest/v1/loki/push
+    bearer_token: "${TOKEN}"
+scrape_configs:
+  - job_name: journald
+    journal:
+      max_age: 12h
+      labels:
+        tenant_id: "${TENANT_ID}"
+        app: "${APP_NAME}"
+        env_type: "vm"
+        host: "${HOST_LABEL}"
+    relabel_configs:
+      - source_labels: ["__journal__systemd_unit"]
+        regex: '{{ unit_name_regex }}'
+        action: keep
+{% if log_paths %}
+  - job_name: files
+    static_configs:
+{% for path in log_paths %}
+      - targets: [localhost]
+        labels:
+          tenant_id: "${TENANT_ID}"
+          app: "${APP_NAME}"
+          env_type: "vm"
+          host: "${HOST_LABEL}"
+          __path__: "{{ path }}"
+{% endfor %}
+{% endif %}
+EOF
+
+cat > "$CONF_DIR/prometheus.yml" <<EOF
+global:
+  scrape_interval: 5s
+  evaluation_interval: 5s
+  external_labels:
+    tenant_id: "${TENANT_ID}"
+    app: "${APP_NAME}"
+    env_type: "vm"
+    host: "${HOST_LABEL}"
+remote_write:
+  - url: ${SAAS_URL}/ingest/v1/prom/write
+    authorization:
+      type: Bearer
+      credentials: "${TOKEN}"
+scrape_configs:
+  - job_name: autoheal-agent
+    static_configs:
+      - targets: ["127.0.0.1:9877"]
+{% if scrape_target %}
+  - job_name: app-metrics
+    metrics_path: "{{ metrics_path }}"
+    static_configs:
+      - targets: ["{{ scrape_target }}"]
+{% endif %}
+EOF
+
+cat > "$CONF_DIR/agent.env" <<EOF
+AUTOHEAL_URL=${SAAS_URL}
+AUTOHEAL_TOKEN=${TOKEN}
+AUTOHEAL_ENV_TYPE=vm
+AUTOHEAL_TARGET_UNIT=${UNIT_NAME}
+AUTOHEAL_APP_NAME=${APP_NAME}
+AUTOHEAL_MAX_MEMORY=1Gi
+AUTOHEAL_ALLOWED_ACTIONS=restart_service,increase_memory_limit
+AUTOHEAL_METRICS_PORT=9877
+EOF
+chmod 0600 "$CONF_DIR/agent.env" "$CONF_DIR/promtail.yml" "$CONF_DIR/prometheus.yml"
+
+mkdir -p "$AGENT_DIR/agent"
+if [[ -d "${AUTOHEAL_AGENT_SRC:-}" ]]; then
+  cp -r "${AUTOHEAL_AGENT_SRC}"/* "$AGENT_DIR/"
+else
+{% for name, b64 in agent_files.items() %}
+  printf '%s' '{{ b64 }}' | base64 -d > "$AGENT_DIR/agent/{{ name }}"
+{% endfor %}
+fi
+if [[ ! -x "$AGENT_DIR/.venv/bin/python" ]]; then
+  python3 -m venv "$AGENT_DIR/.venv"
+fi
+"$AGENT_DIR/.venv/bin/pip" install -q httpx==0.28.1 prometheus-client==0.21.1
+
+cat > /etc/systemd/system/autoheal-agent.service <<EOF
+[Unit]
+Description=Autoheal Edge Connector Agent
+After=network-online.target
+
+[Service]
+EnvironmentFile=${CONF_DIR}/agent.env
+WorkingDirectory=${AGENT_DIR}
+ExecStart=${AGENT_DIR}/.venv/bin/python -m agent.main
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+cat > /etc/systemd/system/autoheal-promtail.service <<EOF
+[Unit]
+Description=Autoheal Connector Promtail
+After=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/promtail -config.file=${CONF_DIR}/promtail.yml
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+cat > /etc/systemd/system/autoheal-prom-agent.service <<EOF
+[Unit]
+Description=Autoheal Connector Prometheus Agent
+After=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/prometheus --config.file=${CONF_DIR}/prometheus.yml --enable-feature=agent --storage.agent.path=/var/lib/autoheal-prometheus --web.listen-address=127.0.0.1:19090
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+systemctl daemon-reload
+systemctl enable autoheal-agent.service autoheal-promtail.service autoheal-prom-agent.service
+systemctl restart autoheal-agent.service autoheal-promtail.service autoheal-prom-agent.service
+echo "Autoheal VM connector installed and started for ${UNIT_NAME}."

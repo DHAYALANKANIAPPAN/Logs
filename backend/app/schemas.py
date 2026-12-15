@@ -1,35 +1,205 @@
+import re
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Any, Literal
 from uuid import uuid4
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 Severity = Literal["CRITICAL", "HIGH", "WARNING"]
 Action = Literal["restart_service", "scale_up", "rollback", "increase_memory_limit", "escalate_to_dev"]
-Status = Literal["detected", "diagnosing", "judging", "awaiting_approval", "healing", "verifying", "resolved", "escalated", "failed"]
+Status = Literal[
+    "detected", "diagnosing", "judging", "awaiting_approval",
+    "healing", "verifying", "resolved", "escalated", "failed",
+]
 Kind = Literal["Deployment", "StatefulSet", "DaemonSet", "Unknown"]
+EnvType = Literal["kubernetes", "docker", "vm"]
+ExecutorType = Literal["k8s", "agent:docker", "agent:systemd"]
+AppStatus = Literal[
+    "pending_telemetry", "connected", "healthy",
+    "degraded", "critical", "healing", "connector_offline",
+]
+ActionStatus = Literal["pending", "delivered", "ok", "failed", "rejected", "expired"]
 Progress = Literal["pending", "running", "done", "failed", "skipped"]
 Phase = Literal["pre_heal", "post_heal"]
 HealthState = Literal["ok", "unreachable", "disabled", "unconfigured", "checking"]
 TERMINAL = {"resolved", "escalated", "failed"}
+
+SAFE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$")
+SCRAPE_TARGET_RE = re.compile(r"^[A-Za-z0-9_.-]+:[0-9]{1,5}$")
+METRICS_PATH_RE = re.compile(r"^/[A-Za-z0-9_./-]{0,120}$")
+LOG_PATH_RE = re.compile(r"^/[A-Za-z0-9_./*-]{1,200}$")
+
+CAPABILITIES: dict[EnvType, list[Action]] = {
+    "kubernetes": ["restart_service", "scale_up", "rollback", "increase_memory_limit", "escalate_to_dev"],
+    "docker": ["restart_service", "increase_memory_limit", "escalate_to_dev"],
+    "vm": ["restart_service", "increase_memory_limit", "escalate_to_dev"],
+}
+
+EXECUTOR_BY_ENV: dict[EnvType, ExecutorType] = {
+    "kubernetes": "k8s",
+    "docker": "agent:docker",
+    "vm": "agent:systemd",
+}
 
 
 def now() -> datetime:
     return datetime.now(UTC)
 
 
+def validate_safe_id(value: str, label: str = "identifier") -> str:
+    if not isinstance(value, str) or ".." in value or not SAFE_ID_RE.fullmatch(value):
+        raise ValueError(f"Invalid {label}: must match ^[A-Za-z0-9][A-Za-z0-9_.-]{{0,62}}$ without '..'")
+    return value
+
+
 class StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-class Workload(BaseModel):
+class SettingsPatch(StrictModel):
+    autoheal_enabled: bool | None = None
+    dry_run: bool | None = None
+    require_approval: bool | None = None
+    llm_enabled: bool | None = None
+    webhook_url: str | None = Field(default=None, max_length=500)
+
+    @field_validator("webhook_url")
+    @classmethod
+    def check_webhook(cls, value: str | None) -> str | None:
+        if value is None or value == "":
+            return value
+        if not value.startswith(("http://", "https://")) or any(ch.isspace() for ch in value):
+            raise ValueError("webhook_url must be an http:// or https:// URL")
+        return value
+
+
+class Settings(StrictModel):
+    autoheal_enabled: bool = True
+    dry_run: bool = False
+    require_approval: bool = False
+    llm_enabled: bool = True
+    webhook_url: str | None = None
+
+
+class EnableAutoheal(StrictModel):
+    enabled: bool
+
+
+class TenantCreate(StrictModel):
+    name: str = Field(min_length=1, max_length=63)
+
+    @field_validator("name")
+    @classmethod
+    def check_name(cls, value: str) -> str:
+        return validate_safe_id(value, "tenant name")
+
+
+class TenantView(BaseModel):
     id: str
     name: str
+    settings: Settings
+    created_at: datetime
+
+
+class TenantCreated(BaseModel):
+    tenant: TenantView
+    admin_token: str
+
+
+class KubernetesTarget(StrictModel):
     namespace: str
-    kind: Kind = "Deployment"
-    platform: Literal["k8s"] = "k8s"
-    status: Literal["healthy", "degraded", "critical", "healing"] = "healthy"
-    read_only: bool = False
+    workload: str
+    kind: Literal["Deployment"] = "Deployment"
+
+    @field_validator("namespace")
+    @classmethod
+    def check_ns(cls, value: str) -> str:
+        return validate_safe_id(value, "namespace")
+
+    @field_validator("workload")
+    @classmethod
+    def check_workload(cls, value: str) -> str:
+        return validate_safe_id(value, "workload")
+
+
+class DockerTarget(StrictModel):
+    container_name: str
+
+    @field_validator("container_name")
+    @classmethod
+    def check_container(cls, value: str) -> str:
+        return validate_safe_id(value, "container_name")
+
+
+class VMTarget(StrictModel):
+    unit: str
+    log_paths: list[str] = Field(default_factory=list, max_length=10)
+
+    @field_validator("unit")
+    @classmethod
+    def check_unit(cls, value: str) -> str:
+        return validate_safe_id(value, "unit")
+
+    @field_validator("log_paths")
+    @classmethod
+    def check_log_paths(cls, values: list[str]) -> list[str]:
+        for path in values:
+            if ".." in path or not LOG_PATH_RE.fullmatch(path):
+                raise ValueError("Invalid log path")
+        return values
+
+
+class MetricsTarget(StrictModel):
+    scrape_target: str
+    path: str = "/metrics"
+
+    @field_validator("scrape_target")
+    @classmethod
+    def check_scrape_target(cls, value: str) -> str:
+        if not SCRAPE_TARGET_RE.fullmatch(value):
+            raise ValueError("scrape_target must be host:port")
+        port = int(value.rsplit(":", 1)[1])
+        if port < 1 or port > 65535:
+            raise ValueError("scrape_target port out of range")
+        return value
+
+    @field_validator("path")
+    @classmethod
+    def check_path(cls, value: str) -> str:
+        if ".." in value or not METRICS_PATH_RE.fullmatch(value):
+            raise ValueError("Invalid metrics path")
+        return value
+
+
+class AppRegister(StrictModel):
+    name: str = Field(min_length=1, max_length=63)
+    env_type: EnvType
+    target: dict[str, Any]
+    metrics: MetricsTarget | None = None
+
+    @field_validator("name")
+    @classmethod
+    def check_app_name(cls, value: str) -> str:
+        return validate_safe_id(value, "app name")
+
+    @model_validator(mode="after")
+    def validate_target_for_env(self) -> "AppRegister":
+        if self.env_type == "kubernetes":
+            parsed = KubernetesTarget.model_validate(self.target)
+        elif self.env_type == "docker":
+            parsed = DockerTarget.model_validate(self.target)
+        else:
+            parsed = VMTarget.model_validate(self.target)
+        self.target = parsed.model_dump()
+        return self
+
+
+class ConnectorStatus(BaseModel):
+    last_seen: datetime | None = None
+    version: str | None = None
+    host: str | None = None
+    logs_flowing: bool = False
+    metrics_flowing: bool = False
 
 
 class Pods(BaseModel):
@@ -44,10 +214,52 @@ class Metrics(BaseModel):
     error_rate_per_min: float | None = None
 
 
-class App(Workload):
-    pods: Pods
+class AppView(BaseModel):
+    id: str
+    tenant_id: str
+    name: str
+    env_type: EnvType
+    target: dict[str, Any]
+    metrics_config: MetricsTarget | None = None
+    status: AppStatus = "pending_telemetry"
+    connector: ConnectorStatus = Field(default_factory=ConnectorStatus)
+    pods: Pods = Field(default_factory=Pods)
     metrics: Metrics = Field(default_factory=Metrics)
     last_incident_id: str | None = None
+    created_at: datetime
+    last_telemetry_at: datetime | None = None
+
+
+class App(BaseModel):
+    id: str
+    name: str
+    namespace: str
+    kind: Kind = "Deployment"
+    platform: Literal["k8s"] = "k8s"
+    status: Literal["healthy", "degraded", "critical", "healing"] = "healthy"
+    read_only: bool = False
+    pods: Pods = Field(default_factory=Pods)
+    metrics: Metrics = Field(default_factory=Metrics)
+    last_incident_id: str | None = None
+
+
+class OnboardingFile(BaseModel):
+    path: str
+    language: str
+    content: str
+
+
+class OnboardingBundle(BaseModel):
+    token_shown_once: bool = True
+    summary: str
+    command: str
+    files: list[OnboardingFile]
+    notes: list[str] = Field(default_factory=list)
+
+
+class AppRegistered(BaseModel):
+    app: AppView
+    onboarding: OnboardingBundle
 
 
 class Rollout(BaseModel):
@@ -144,8 +356,15 @@ class Verification(BaseModel):
 
 class Incident(BaseModel):
     id: str = Field(default_factory=lambda: f"inc-{uuid4().hex[:12]}")
+    tenant_id: str = "default"
+    app_id: str = ""
+    env_type: EnvType = "kubernetes"
+    target: dict[str, Any] = Field(default_factory=dict)
+    executor: ExecutorType = "k8s"
+    supported_actions: list[Action] = Field(default_factory=lambda: list(CAPABILITIES["kubernetes"]))
+    recurrence: int = 0
     app: str
-    namespace: str
+    namespace: str = "default"
     kind: Kind = "Deployment"
     workload_id: str = ""
     pod: str | None = None
@@ -171,8 +390,18 @@ class Incident(BaseModel):
     executed_action: Action | None = None
 
     @property
-    def target(self) -> str:
-        return self.workload_id or f"{self.namespace}/{self.app}"
+    def target_key(self) -> str:
+        return self.app_id or self.workload_id or f"{self.namespace}/{self.app}"
+
+    def kubernetes_target(self) -> KubernetesTarget:
+        if self.env_type != "kubernetes" or self.kind != "Deployment":
+            raise ValueError("Typed remediation requires a Kubernetes Deployment")
+        return KubernetesTarget.model_validate(self.target or {"namespace": self.namespace, "workload": self.app})
+
+    @property
+    def kubernetes_key(self) -> str:
+        target = self.kubernetes_target()
+        return f"{target.namespace}/{target.workload}"
 
 
 class Stats(BaseModel):
@@ -186,24 +415,6 @@ class Stats(BaseModel):
     escalated_today: int
 
 
-class SettingsPatch(StrictModel):
-    autoheal_enabled: bool | None = None
-    dry_run: bool | None = None
-    require_approval: bool | None = None
-    llm_enabled: bool | None = None
-
-
-class Settings(StrictModel):
-    autoheal_enabled: bool = True
-    dry_run: bool = False
-    require_approval: bool = False
-    llm_enabled: bool = True
-
-
-class EnableAutoheal(StrictModel):
-    enabled: bool
-
-
 class Health(BaseModel):
     backend: HealthState = "ok"
     prometheus: HealthState
@@ -212,19 +423,29 @@ class Health(BaseModel):
     cluster: HealthState
 
 
-class ScenarioView(BaseModel):
+class AgentHeartbeat(StrictModel):
+    version: str = Field(min_length=1, max_length=64)
+    host: str = Field(min_length=1, max_length=128)
+    env_type: Literal["docker", "vm"]
+    targets: list[str] = Field(default_factory=list, max_length=20)
+    capabilities: list[Action] = Field(default_factory=list, max_length=10)
+
+
+class AgentActionMessage(BaseModel):
     id: str
-    label: str
-    description: str
-    target: str
-    expected_detection: str
-    expected_action: Action
-    active: bool = False
+    incident_id: str
+    action_type: Action
+    env_type: Literal["docker", "vm"]
+    target: dict[str, Any]
+    params: dict[str, Any] = Field(default_factory=dict)
+    expires_at: datetime
 
 
-class Simulate(StrictModel):
-    scenario: str = Field(min_length=1, max_length=60)
-    target_app: str = Field(min_length=1, max_length=190)
+class AgentActionResult(StrictModel):
+    status: Literal["ok", "failed", "rejected"]
+    detail: str = Field(default="", max_length=1000)
+    before: dict[str, Any] = Field(default_factory=dict)
+    after: dict[str, Any] = Field(default_factory=dict)
 
 
 class Ack(BaseModel):

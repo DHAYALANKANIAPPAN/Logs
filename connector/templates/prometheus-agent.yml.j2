@@ -1,0 +1,25 @@
+global:
+  scrape_interval: 5s
+  evaluation_interval: 5s
+  external_labels:
+    tenant_id: "{{ tenant_id }}"
+    app: "{{ app_name }}"
+    env_type: "{{ env_type }}"
+    host: "{{ host_label }}"
+
+remote_write:
+  - url: "{{ public_url }}/ingest/v1/prom/write"
+    authorization:
+      type: Bearer
+      credentials: "{{ ingest_token }}"
+
+scrape_configs:
+  - job_name: autoheal-agent
+    static_configs:
+      - targets: ["autoheal-agent:9877"]
+{% if scrape_target %}
+  - job_name: app-metrics
+    metrics_path: "{{ metrics_path }}"
+    static_configs:
+      - targets: ["{{ scrape_target }}"]
+{% endif %}

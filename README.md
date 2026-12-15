@@ -1,45 +1,46 @@
-# Autoheal
+# Autoheal SaaS
 
-Autoheal discovers Kubernetes workloads from telemetry and follows incidents through detection, diagnosis, policy review, remediation and verification. The React console shows the evidence, Judge decision, hooks, actions and health checks for each incident. The demo runs against unmodified Podinfo in a dedicated K3s cluster.
+Autoheal is a multi-tenant observability and self-healing platform supporting **Kubernetes** (managed-cluster mode), **standalone Docker containers**, and **Linux systemd services (VM)**. Workspaces onboard apps through a copy-paste outbound connector (`promtail`, `prom-agent`, and `autoheal-agent`) and observe incidents through detection, Groq AI diagnosis (with deterministic rule fallback), LLM-as-a-Judge safety review, pre/post audit hooks, typed remediation, and post-heal verification.
 
-## Start the demo
+## Quickstart
 
-On Linux or WSL2, install Docker, GNU Make, Python 3.11 or later with `venv`, Node 18 or later, npm, curl and jq. The full demo's pinned stress image targets linux/amd64. `make setup` installs the Kubernetes CLI tools and application dependencies locally. The first infrastructure run downloads the telemetry images.
-
-Run the first three commands in one terminal. Keep the backend and frontend running in separate terminals and run the last command in a third.
+On Linux or WSL2, install Docker, GNU Make, Python 3.11+, Node 18+, npm, curl, and jq.
 
 ```sh
 make setup
-make infra
-make verify-infra
-make backend
-make frontend
-make e2e
+make infra          # starts local k3d cluster, Prometheus (remote-write), Loki, Grafana, and port-forwards
+make verify-infra   # verifies monitoring and telemetry endpoints
+make backend        # starts FastAPI SaaS API on 0.0.0.0:8000
+make frontend       # starts React console on http://127.0.0.1:5173
 ```
 
-Open the dashboard at `http://127.0.0.1:5173` and the API documentation at `http://127.0.0.1:8000/docs`.
+1. Open `http://127.0.0.1:5173` and create a workspace (save the one-time admin token).
+2. Go to **Apps → Connect app**, choose **Kubernetes**, **Docker container**, or **Linux server**, and run the generated connector command on the target host.
+3. For Groq AI diagnosis/judge, copy `.env.example` to `.env` and set `GROQ_API_KEY`. Rule and policy fallbacks run automatically when Groq is disabled, unconfigured, or unreachable.
 
-The default `make e2e` runs the three core scenarios with the LLM disabled. For Groq, copy `.env.example` to `.env`, set `GROQ_API_KEY` and start the backend. Run `LLM_ENABLED=true make e2e` to exercise enabled mode. Set `REQUIRE_AI=true` to require an actual Groq response for diagnosis and review. The rule and policy fallbacks work with a missing or rejected credential.
+## Verification & Real-Client E2E
 
-Use `make reset-demo` to restore the workload between demonstrations. Incident history and audit data are stored in the ignored `data/` directory. The dashboard's top bar shows telemetry reachability. Use `make forward` to restore forwarding if a terminal session stops.
-
-## Verify the prototype
+The [standalone Pharma Catalog](external-pharma/README.md) uses a real Kaggle dataset and provides a Kubernetes export-load recovery exercise. If port 3000 is occupied, set `AUTOHEAL_GRAFANA_PORT` to a free local port for both telemetry forwarding and the infrastructure or smoke gate.
 
 ```sh
-make smoke
-.venv/bin/pytest -q
-.venv/bin/python scripts/04_llm_fallback_test.py
-npm --prefix frontend run lint
+make test           # Python unit & integration tests (tenant isolation, input safety, onboarding, agent, multi-env)
+npm --prefix frontend run build && npm --prefix frontend run lint && npm --prefix frontend test
+make real-test      # runs scripts/run_real_client_test.sh --env docker against external-client-sample/
+make smoke          # full preflight, infra, unit tests, frontend gates, and crash E2E check
 ```
 
-Use `VITE_USE_MOCK=true make frontend` for the console with fixture data. The deployed demo uses ports 3000, 3100, 8000, 8001, 9090 and 5173 on loopback.
-
-The installer defaults to a dedicated local k3d cluster and stores its kubeconfig under `.local/`. Set `KUBECONFIG` to use an existing dedicated K3s demo cluster. Run `bash infra/scripts/teardown.sh` to stop port forwarding, or pass `--delete-local-cluster` to also delete the k3d demo cluster.
+Additional real-client modes:
+- `bash scripts/run_real_client_test.sh --env docker --llm off`
+- `bash scripts/run_real_client_test.sh --env docker --llm on --break-key`
+- `bash scripts/run_real_client_test.sh --env k8s`
+- `bash scripts/run_real_client_test.sh --env vm`
 
 ## Documentation
 
-- [Architecture and implementation scope](docs/ARCHITECTURE.md)
-- [API contract](docs/api-contract.md)
-- [Demo script](docs/DEMO_SCRIPT.md)
-- [Deck outline](docs/DECK_OUTLINE.md)
-- [Implementation decisions](docs/DECISIONS.md)
+- [SaaS Architecture & Security Model](docs/SAAS_ARCHITECTURE.md)
+- [MVP Architecture](docs/ARCHITECTURE.md)
+- [API Contract](docs/api-contract.md) and [OpenAPI Specification](docs/openapi.json)
+- [SaaS Demo Script](docs/DEMO_SCRIPT.md)
+- [Deck Outline](docs/DECK_OUTLINE.md)
+- [Implementation Decisions](docs/DECISIONS.md)
+- [Refactor Plan](docs/REFACTOR_PLAN.md)

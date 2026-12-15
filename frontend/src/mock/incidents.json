@@ -1,13 +1,168 @@
 [
   {
+    "id": "inc-docker-oom",
+    "tenant_id": "ten-mock",
+    "app_id": "app-docker-payments",
+    "env_type": "docker",
+    "target": {
+      "container_name": "payments-api"
+    },
+    "executor": "agent:docker",
+    "supported_actions": ["restart_service", "increase_memory_limit", "escalate_to_dev"],
+    "recurrence": 1,
+    "app": "payments-api",
+    "namespace": "ten-mock",
+    "kind": "Unknown",
+    "workload_id": "app-docker-payments",
+    "pod": null,
+    "container": null,
+    "detected_at": "2026-12-14T10:10:05Z",
+    "healed_at": "2026-12-14T10:10:10Z",
+    "resolved_at": "2026-12-14T10:10:31Z",
+    "time_to_heal_seconds": 26,
+    "status": "resolved",
+    "severity": "CRITICAL",
+    "signal": {
+      "type": "metric_threshold",
+      "rule_id": "oom_killed",
+      "matched": "Target stopped due to OOM kill"
+    },
+    "evidence": {
+      "logs": [
+        "{\"level\":\"info\",\"msg\":\"Exported report batch-9 (24 MiB cached=9)\"}"
+      ],
+      "matched_pattern": null,
+      "metrics": {
+        "restarts_1h": 1,
+        "mem_pct": 99
+      },
+      "rollout": null
+    },
+    "diagnosis": {
+      "severity": "CRITICAL",
+      "root_cause": "Container exceeded its 256 MiB memory limit during report export caching.",
+      "recommended_action": "Increase the container memory limit to 512 MiB and restart.",
+      "action_type": "increase_memory_limit",
+      "action_params": { "replicas": null, "memory_limit": "512Mi" },
+      "confidence_score": 0.93,
+      "model_used": "openai/gpt-oss-120b",
+      "source": "ai",
+      "attempts": [],
+      "latency_ms": 410
+    },
+    "judge": {
+      "verdict": "APPROVE",
+      "score": 0.92,
+      "blast_radius": "LOW",
+      "reasoning": "Memory increase to 512 MiB stays within the 1 GiB cap and targets only payments-api.",
+      "modified_action_type": null,
+      "modified_params": null,
+      "model_used": "openai/gpt-oss-20b",
+      "source": "ai",
+      "policy_note": null,
+      "attempts": [],
+      "latency_ms": 350
+    },
+    "hooks": [
+      {
+        "ts": "2026-12-14T10:10:07Z",
+        "phase": "pre_heal",
+        "name": "audit_log",
+        "status": "done",
+        "detail": "Recorded increase_memory_limit action."
+      },
+      {
+        "ts": "2026-12-14T10:10:31Z",
+        "phase": "post_heal",
+        "name": "audit_log",
+        "status": "done",
+        "detail": "Recorded verification outcome."
+      }
+    ],
+    "healing_steps": [
+      {
+        "ts": "2026-12-14T10:10:05Z",
+        "step": "Incident detected",
+        "stage": "detected",
+        "status": "done",
+        "detail": "Target stopped due to OOM kill"
+      },
+      {
+        "ts": "2026-12-14T10:10:06Z",
+        "step": "Diagnosis recorded",
+        "stage": "diagnosed",
+        "status": "done",
+        "detail": "Container exceeded its 256 MiB memory limit."
+      },
+      {
+        "ts": "2026-12-14T10:10:07Z",
+        "step": "Judge verdict: approve",
+        "stage": "judged",
+        "status": "done",
+        "detail": "Approved increase_memory_limit."
+      },
+      {
+        "ts": "2026-12-14T10:10:10Z",
+        "step": "Applied typed action",
+        "stage": "healing",
+        "status": "done",
+        "detail": "Executed increase_memory_limit on payments-api"
+      },
+      {
+        "ts": "2026-12-14T10:10:30Z",
+        "step": "Verification passed",
+        "stage": "verifying",
+        "status": "done",
+        "detail": "All checks passed."
+      },
+      {
+        "ts": "2026-12-14T10:10:31Z",
+        "step": "Incident resolved",
+        "stage": "resolved",
+        "status": "done",
+        "detail": "All post-heal checks passed."
+      }
+    ],
+    "verification": {
+      "status": "passed",
+      "attempt": 1,
+      "checked_at": "2026-12-14T10:10:31Z",
+      "checks": [
+        { "name": "target_up", "passed": true, "detail": "autoheal_target_up=1" },
+        { "name": "new_restarts", "passed": true, "detail": "0 unexpected restarts after heal." },
+        { "name": "original_rule", "passed": true, "detail": "The original rule has cleared." },
+        { "name": "error_logs", "passed": true, "detail": "0 new error patterns in logs." }
+      ]
+    },
+    "verified": true,
+    "resolution": "healed",
+    "approved": false,
+    "executed_action": "increase_memory_limit",
+    "action_attempts": 1,
+    "outcome_reason": "All post-heal checks passed."
+  },
+  {
     "id": "inc-preview",
+    "tenant_id": "ten-mock",
+    "app_id": "app-k8s-podinfo",
+    "env_type": "kubernetes",
+    "target": {
+      "namespace": "demo",
+      "workload": "podinfo",
+      "kind": "Deployment"
+    },
+    "executor": "k8s",
+    "supported_actions": ["restart_service", "scale_up", "rollback", "increase_memory_limit", "escalate_to_dev"],
+    "recurrence": 1,
     "app": "podinfo",
     "namespace": "demo",
+    "kind": "Deployment",
+    "workload_id": "demo/podinfo",
     "pod": "podinfo-7d9f-abc12",
     "container": "podinfo",
-    "detected_at": "2026-12-14T10:10:05Z",
-    "healed_at": "2026-12-14T10:10:08Z",
-    "resolved_at": "2026-12-14T10:10:28Z",
+    "detected_at": "2026-12-14T10:05:05Z",
+    "healed_at": "2026-12-14T10:05:08Z",
+    "resolved_at": "2026-12-14T10:05:28Z",
     "time_to_heal_seconds": 23,
     "status": "resolved",
     "severity": "CRITICAL",
@@ -18,8 +173,8 @@
     },
     "evidence": {
       "logs": [
-        "2026-12-14T10:10:05Z FATAL: invalid configuration",
-        "2026-12-14T10:10:06Z process exited with status 1"
+        "2026-12-14T10:05:05Z FATAL: invalid configuration",
+        "2026-12-14T10:05:06Z process exited with status 1"
       ],
       "matched_pattern": "FATAL",
       "metrics": {
@@ -34,40 +189,40 @@
       }
     },
     "diagnosis": {
+      "severity": "CRITICAL",
       "root_cause": "The current release exits during startup. The previous deployment revision was healthy.",
       "recommended_action": "Restore the previous deployment revision.",
       "action_type": "rollback",
-      "action_params": {},
+      "action_params": { "replicas": null, "memory_limit": null },
       "confidence_score": 0.91,
       "model_used": "openai/gpt-oss-120b",
-      "source": "ai"
+      "source": "ai",
+      "attempts": [],
+      "latency_ms": 500
     },
     "judge": {
       "verdict": "APPROVE",
       "score": 0.88,
       "blast_radius": "LOW",
-      "reasoning": "The previous revision is available and rollback affects only this deployment. The current revision began failing at rollout.",
+      "reasoning": "The previous revision is available and rollback affects only this deployment.",
       "modified_action_type": null,
+      "modified_params": null,
       "model_used": "qwen/qwen3-32b",
-      "source": "ai"
+      "source": "ai",
+      "policy_note": null,
+      "attempts": [],
+      "latency_ms": 420
     },
     "hooks": [
       {
-        "ts": "2026-12-14T10:10:06Z",
+        "ts": "2026-12-14T10:05:06Z",
         "phase": "pre_heal",
         "name": "audit_log",
         "status": "done",
         "detail": "Recorded requested rollback."
       },
       {
-        "ts": "2026-12-14T10:10:07Z",
-        "phase": "pre_heal",
-        "name": "snapshot_state",
-        "status": "done",
-        "detail": "Saved revision 3 and resources."
-      },
-      {
-        "ts": "2026-12-14T10:10:28Z",
+        "ts": "2026-12-14T10:05:28Z",
         "phase": "post_heal",
         "name": "audit_log",
         "status": "done",
@@ -76,42 +231,14 @@
     ],
     "healing_steps": [
       {
-        "ts": "2026-12-14T10:10:05Z",
+        "ts": "2026-12-14T10:05:05Z",
         "step": "Incident detected",
         "stage": "detected",
         "status": "done",
         "detail": "Crash loop detected."
       },
       {
-        "ts": "2026-12-14T10:10:06Z",
-        "step": "Diagnosis recorded",
-        "stage": "diagnosed",
-        "status": "done",
-        "detail": ""
-      },
-      {
-        "ts": "2026-12-14T10:10:07Z",
-        "step": "Judge approved rollback",
-        "stage": "judged",
-        "status": "done",
-        "detail": ""
-      },
-      {
-        "ts": "2026-12-14T10:10:08Z",
-        "step": "Rolled back Deployment",
-        "stage": "healing",
-        "status": "done",
-        "detail": ""
-      },
-      {
-        "ts": "2026-12-14T10:10:08Z",
-        "step": "Waiting for telemetry",
-        "stage": "verifying",
-        "status": "done",
-        "detail": ""
-      },
-      {
-        "ts": "2026-12-14T10:10:28Z",
+        "ts": "2026-12-14T10:05:28Z",
         "step": "Incident resolved",
         "stage": "resolved",
         "status": "done",
@@ -121,34 +248,16 @@
     "verification": {
       "status": "passed",
       "attempt": 1,
-      "checked_at": "2026-12-14T10:10:28Z",
+      "checked_at": "2026-12-14T10:05:28Z",
       "checks": [
-        {
-          "name": "replicas_available",
-          "passed": true,
-          "detail": "2/2"
-        },
-        {
-          "name": "new_restarts",
-          "passed": true,
-          "detail": "0 since execution"
-        },
-        {
-          "name": "original_rule",
-          "passed": true,
-          "detail": "Crash loop cleared"
-        },
-        {
-          "name": "error_logs",
-          "passed": true,
-          "detail": "No new matches"
-        }
+        { "name": "replicas_available", "passed": true, "detail": "2/2" },
+        { "name": "new_restarts", "passed": true, "detail": "0 since execution" },
+        { "name": "original_rule", "passed": true, "detail": "Crash loop cleared" },
+        { "name": "error_logs", "passed": true, "detail": "No new matches" }
       ]
     },
     "verified": true,
     "resolution": "healed",
-    "kind": "Deployment",
-    "workload_id": "demo/podinfo",
     "approved": false,
     "executed_action": "rollback",
     "action_attempts": 1,
